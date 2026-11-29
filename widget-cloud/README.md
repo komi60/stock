@@ -13,7 +13,11 @@ PC·증권사 키 없이 휴대폰에서 바로 보는 보유 종목 트리맵.
    (위젯 앱은 브라우저와 저장공간이 달라서, 링크 안에 종목 목록이 담겨 있습니다)
    - `?compact=1` 합계 숨기고 사각형만, `?theme=dark`, `?bg=transparent`
 
-## 배포 (토큰 없이, 대시보드에 붙여 넣기)
+## 현재 배포
+- https://my-stock-map.ample.run (Ample, `server.mjs` 로 같은 Worker 코드를 Node 에서 실행)
+- 다시 올릴 때: `node build-single.mjs` 후 `server.mjs`, `package.json`, `dist/worker-single.js` 를 Ample 에 배포
+
+## 배포 (Cloudflare, 토큰 없이 대시보드에 붙여 넣기)
 1. https://dash.cloudflare.com 로그인 → **Workers & Pages** → **Create** → **Start with Hello World!** → 이름 `my-stock-map` → **Deploy**
 2. **Edit code** → 왼쪽 `worker.js` 내용을 전부 지우고 [`dist/worker-single.js`](dist/worker-single.js) 내용을 붙여 넣기 → **Deploy**
 3. 나오는 주소(`https://my-stock-map.<계정>.workers.dev`)를 휴대폰에서 열기
