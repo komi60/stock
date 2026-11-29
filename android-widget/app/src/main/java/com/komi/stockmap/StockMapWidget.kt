@@ -98,8 +98,11 @@ class StockMapWidget : AppWidgetProvider() {
             var hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
             if (wDp <= 0) wDp = 250
             if (hDp <= 0) hDp = 180
-            // 휴대폰 실제 해상도로 그리되, 위젯 비트맵 메모리 제한 때문에 긴 변은 1600px 이하로
-            val scale = min(1f, 1600f / (maxOf(wDp, hDp) * density))
+            // 휴대폰 실제 해상도로 그리되, 위젯 비트맵 메모리 한도(화면 크기 x 1.5)를 넘지 않게
+            val dm = context.resources.displayMetrics
+            val limit = dm.widthPixels.toFloat() * dm.heightPixels * 1.2f
+            val full = wDp * density * hDp * density
+            val scale = min(1f, kotlin.math.sqrt(limit / full))
             val d = density * scale
             val wPx = (wDp * d).roundToInt()
             val hPx = (hDp * d).roundToInt()

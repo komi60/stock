@@ -78,6 +78,17 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
         root.addView(buttons)
         setContentView(root)
+        // 안드로이드 15+ 전체화면 모드 대비: 상태바·내비게이션 바·키보드에 가리지 않도록 안쪽 여백
+        if (android.os.Build.VERSION.SDK_INT >= 35) root.setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
+                android.view.WindowInsets.Type.displayCutout())
+            val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+            val decorTop = IntArray(2).also { v.getLocationInWindow(it) }[1]
+            v.setPadding(dp(16) + bars.left, dp(12) + maxOf(0, bars.top - decorTop),
+                dp(16) + bars.right, dp(12) + maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 35) root.post { root.requestApplyInsets() }
 
         StockMapWidget.schedulePeriodic(this)
         if (Api.dataUrl(Prefs.pageUrl(this)) == null) askUrl() else loadList()
