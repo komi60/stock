@@ -155,3 +155,13 @@ class SetupTest {
         assertEquals(120.5, saved[1].a!!, 0.0)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class UpdaterTest {
+    @Test
+    fun downloadUrlsFromPageUrl() {
+        assertEquals("https://h.run/dl/abcDEF123456/", Updater.downloadPageUrl("https://h.run/p/abcDEF123456?compact=1"))
+        assertEquals("https://h.run/dl/abcDEF123456/StockMap.apk", Updater.apkUrl("https://h.run/p/abcDEF123456"))
+        assertNull(Updater.downloadPageUrl("https://h.run/"))
+    }
+}

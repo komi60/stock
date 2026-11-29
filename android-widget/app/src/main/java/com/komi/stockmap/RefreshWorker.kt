@@ -23,6 +23,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
             val json = Net.computePortfolioJson(url, holdings)
             Portfolio.parse(json)  // 형식 확인
             Prefs.setLastJson(ctx, json)
+            runCatching { Updater.checkIfDue(ctx) }  // 새 버전 확인 (하루 1~2번)
             StockMapWidget.drawAll(ctx)
             Result.success()
         } catch (e: Exception) {

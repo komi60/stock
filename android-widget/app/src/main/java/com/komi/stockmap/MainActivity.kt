@@ -216,12 +216,34 @@ class MainActivity : Activity() {
         Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
     }
 
+    // ─── 새 버전 알림 ───────────────────────────────────────
+
+    override fun onResume() {
+        super.onResume()
+        Thread {
+            val name = runCatching { Updater.check(this) }.getOrNull() ?: return@Thread
+            runOnUiThread { if (!isFinishing) showUpdateDialog(name) }
+        }.start()
+    }
+
+    private fun showUpdateDialog(name: String) {
+        val apk = Updater.apkUrl(Prefs.pageUrl(this)) ?: return
+        AlertDialog.Builder(this)
+            .setTitle("새 버전 v$name 이 있어요")
+            .setMessage("지금 버전은 v${BuildConfig.VERSION_NAME} 입니다.\n[업데이트]를 누르면 내려받기가 시작되고, " +
+                "다 받은 뒤 알림에서 눌러 설치하면 됩니다. 설정과 종목 목록은 그대로 유지돼요.")
+            .setPositiveButton("업데이트") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apk))) }
+            .setNegativeButton("나중에", null)
+            .show()
+    }
+
     // ─── 메뉴 ───────────────────────────────────────────────
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "지도 크게 보기")
         menu.add(0, 2, 1, "서버 목록으로 되돌리기")
         menu.add(0, 3, 2, "주소 변경")
+        menu.add(0, 4, 3, "업데이트 확인 (v${BuildConfig.VERSION_NAME})")
         return true
     }
 
@@ -236,6 +258,13 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton("취소", null).show()
             3 -> askUrl()
+            4 -> Thread {
+                val name = runCatching { Updater.check(this) }.getOrNull()
+                runOnUiThread {
+                    if (name != null) showUpdateDialog(name)
+                    else Toast.makeText(this, "최신 버전이에요 (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
+                }
+            }.start()
         }
         return true
     }

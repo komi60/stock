@@ -108,6 +108,8 @@ class StockMapWidget : AppWidgetProvider() {
             val hPx = (hDp * d).roundToInt()
 
             val (outerR, innerR) = cornerRadii(context, scale)
+            // 새 버전이 있으면 시각 자리에 표시 (다른 안내가 있으면 그게 먼저)
+            val note = message ?: Updater.availableName(context)?.let { "새 버전 있음" }
 
             val json = Prefs.lastJson(context)
             val portfolio = json?.let { runCatching { Portfolio.parse(it) }.getOrNull() }
@@ -120,7 +122,7 @@ class StockMapWidget : AppWidgetProvider() {
                     Prefs.bgOpacity(context), Prefs.tileOpacity(context), outerR, innerR, Prefs.hideTotal(context)))
             } else {
                 views.setViewVisibility(R.id.placeholder, View.GONE)
-                views.setImageViewBitmap(R.id.map, TreemapRenderer.render(portfolio, wPx, hPx, d, message,
+                views.setImageViewBitmap(R.id.map, TreemapRenderer.render(portfolio, wPx, hPx, d, note,
                     Prefs.bgOpacity(context), Prefs.tileOpacity(context), outerR, innerR, Prefs.hideTotal(context)))
             }
 

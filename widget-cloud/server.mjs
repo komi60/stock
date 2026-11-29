@@ -28,6 +28,7 @@ const port = Number(process.env.PORT) || 8080;
 // 위젯 앱(APK) 내려받기: /dl/<토큰> (안내 페이지), /dl/<토큰>/StockMap.apk
 // APK 에 개인 주소가 들어 있으므로 PRESETS 에 있는 토큰으로만 열린다.
 const APK_PATH = "apk/StockMap.apk";
+const VERSION_PATH = "apk/version.json";  // {"versionCode":11,"versionName":"2.0"}
 const tokens = () => { try { return Object.keys(JSON.parse(process.env.PRESETS || "{}")); } catch { return []; } };
 const DL_PAGE = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -40,7 +41,7 @@ ol{padding-left:20px}li{margin:8px 0}.warn{background:#fff4e5;border-radius:10px
 @media (prefers-color-scheme:dark){body{background:#101216;color:#f2f4f6}.warn{background:#3a2e1a}}
 </style></head><body>
 <h1>내 종목 맵 위젯</h1><p class="sub">갤럭시(안드로이드 10 이상) 홈 화면 위젯</p>
-<a class="btn" href="StockMap.apk" download>APK 내려받기 (v1.9, 약 5MB)</a>
+<a class="btn" href="StockMap.apk" download>APK 내려받기 (v2.0, 약 5MB)</a>
 <ol>
 <li>위 버튼을 누르고, 다운로드가 끝나면 알림이나 <b>내 파일 › 다운로드</b>에서 <b>StockMap.apk</b>를 누릅니다.</li>
 <li>"출처를 알 수 없는 앱" 안내가 나오면 <b>설정</b> → <b>이 출처 허용</b>을 켜고 돌아와 <b>설치</b>를 누릅니다.
@@ -52,13 +53,16 @@ ol{padding-left:20px}li{margin:8px 0}.warn{background:#fff4e5;border-radius:10px
 </body></html>`;
 
 createServer(async (req, res) => {
-  const dl = (req.url || "").split("?")[0].match(/^\/dl\/([A-Za-z0-9_-]{12,64})(\/StockMap\.apk|\/)?$/);
+  const dl = (req.url || "").split("?")[0].match(/^\/dl\/([A-Za-z0-9_-]{12,64})(\/StockMap\.apk|\/version\.json|\/)?$/);
   if (dl && tokens().includes(dl[1])) {
     if (!dl[2]) {  // 상대 경로(StockMap.apk)가 맞게 풀리도록 끝에 / 를 붙여 이동
       res.writeHead(301, { location: `/dl/${dl[1]}/` }).end();
     } else if (dl[2] === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store",
         "x-robots-tag": "noindex", "referrer-policy": "no-referrer" }).end(DL_PAGE);
+    } else if (dl[2] === "/version.json") {  // 앱이 새 버전 있는지 확인할 때 씀
+      const v = existsSync(VERSION_PATH) ? readFileSync(VERSION_PATH, "utf8") : "{}";
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(v);
     } else if (existsSync(APK_PATH)) {
       const apk = readFileSync(APK_PATH);
       res.writeHead(200, { "content-type": "application/vnd.android.package-archive",
