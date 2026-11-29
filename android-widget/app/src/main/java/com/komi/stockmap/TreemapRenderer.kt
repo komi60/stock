@@ -23,7 +23,7 @@ object TreemapRenderer {
     private const val BG_RGB = 0x101216
 
     fun color(pct: Double?): Int {
-        if (pct == null) return 0xFF3A3F47.toInt()
+        if (pct == null) return 0xFF141618.toInt()  // 현금·예금·펀드(시세 없음): 검은색
         val a = abs(pct)
         if (a < 0.005) return FLAT
         val lv = when { a < 1 -> 0; a < 3 -> 1; a < 5 -> 2; else -> 3 }

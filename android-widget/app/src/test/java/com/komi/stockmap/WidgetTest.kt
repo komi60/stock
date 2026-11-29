@@ -48,6 +48,7 @@ class WidgetTest {
         assertEquals(0xFFF4505A.toInt(), TreemapRenderer.color(0.5))   // 소폭 상승: 밝은 빨강
         assertEquals(0xFF8A1421.toInt(), TreemapRenderer.color(6.0))   // 급등: 진한 빨강
         assertEquals(0xFF4C9BFF.toInt(), TreemapRenderer.color(-0.5))  // 소폭 하락: 밝은 파랑
+        assertEquals(0xFF141618.toInt(), TreemapRenderer.color(null))  // 현금성(시세 없음): 검은색
     }
 
     /** 실제 서버 응답(live.json)이 있으면 그걸로 위젯 비트맵을 그려 PNG 로 저장 */
