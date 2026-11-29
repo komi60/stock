@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
@@ -74,6 +75,21 @@ class StockMapWidget : AppWidgetProvider() {
             for (id in ids) draw(context, manager, id, message)
         }
 
+        /**
+         * 모서리 반지름(비트맵 픽셀). 각지게: 0. 아니면 휴대폰이 위젯에 쓰는 곡률(안드로이드 12+ 시스템 값)을
+         * 바깥에, 같은 계열의 안쪽 곡률을 종목 칸에 써서 위젯 테두리와 같은 모양이 되게 한다.
+         */
+        fun cornerRadii(context: Context, scale: Float): Pair<Float, Float> {
+            if (Prefs.squareCorners(context)) return 0f to 0f
+            val res = context.resources
+            val density = res.displayMetrics.density
+            val outer = if (Build.VERSION.SDK_INT >= 31)
+                res.getDimension(android.R.dimen.system_app_widget_background_radius) else 16 * density
+            val inner = if (Build.VERSION.SDK_INT >= 31)
+                res.getDimension(android.R.dimen.system_app_widget_inner_radius) else 8 * density
+            return outer * scale to inner * scale
+        }
+
         fun draw(context: Context, manager: AppWidgetManager, id: Int, message: String? = null) {
             val views = RemoteViews(context.packageName, R.layout.widget)
             val density = context.resources.displayMetrics.density
@@ -89,6 +105,8 @@ class StockMapWidget : AppWidgetProvider() {
             val wPx = (wDp * d).roundToInt()
             val hPx = (hDp * d).roundToInt()
 
+            val (outerR, innerR) = cornerRadii(context, scale)
+
             val json = Prefs.lastJson(context)
             val portfolio = json?.let { runCatching { Portfolio.parse(it) }.getOrNull() }
             val noUrl = Api.dataUrl(Prefs.pageUrl(context)) == null
@@ -97,11 +115,11 @@ class StockMapWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.placeholder,
                     if (noUrl) "앱을 열어 내 주소를 넣어 주세요" else (message ?: "불러오는 중…"))
                 views.setImageViewBitmap(R.id.map, TreemapRenderer.render(null, wPx, hPx, d, "",
-                    Prefs.bgOpacity(context), Prefs.tileOpacity(context)))
+                    Prefs.bgOpacity(context), Prefs.tileOpacity(context), outerR, innerR))
             } else {
                 views.setViewVisibility(R.id.placeholder, View.GONE)
                 views.setImageViewBitmap(R.id.map, TreemapRenderer.render(portfolio, wPx, hPx, d, message,
-                    Prefs.bgOpacity(context), Prefs.tileOpacity(context)))
+                    Prefs.bgOpacity(context), Prefs.tileOpacity(context), outerR, innerR))
             }
 
             // 지도 누르면 앱 열기, 오른쪽 위 버튼은 즉시 새로고침

@@ -18,6 +18,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
@@ -55,6 +56,16 @@ class MainActivity : Activity() {
             { v -> if (v == 0) "완전 투명" else "불투명 $v%" }) { Prefs.setBgOpacity(this, it) })
         root.addView(slider("종목 칸", 30, 100, Prefs.tileOpacity(this),
             { v -> if (v == 100) "불투명" else "불투명 $v%" }) { Prefs.setTileOpacity(this, it) })
+        root.addView(Switch(this).apply {
+            text = "모서리 각지게 (끄면 휴대폰 위젯 곡률에 맞춤)"
+            textSize = 13f
+            isChecked = Prefs.squareCorners(this@MainActivity)
+            setPadding(0, dp(4), 0, dp(4))
+            setOnCheckedChangeListener { _, on ->
+                Prefs.setSquareCorners(this@MainActivity, on)
+                StockMapWidget.drawAll(this@MainActivity)
+            }
+        })
 
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         buttons.addView(Button(this).apply {

@@ -72,14 +72,15 @@ object TreemapRenderer {
 
     /** bgOpacity: 배경 0~100(0=완전 투명), tileOpacity: 종목 칸 30~100 */
     fun render(p: Portfolio?, widthPx: Int, heightPx: Int, density: Float, message: String? = null,
-               bgOpacity: Int = 25, tileOpacity: Int = 85): Bitmap {
+               bgOpacity: Int = 25, tileOpacity: Int = 85,
+               outerRadiusPx: Float = 18 * density, innerRadiusPx: Float = 5 * density): Bitmap {
         val bmp = Bitmap.createBitmap(max(widthPx, 1), max(heightPx, 1), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val dp = density
         val bgAlpha = (bgOpacity.coerceIn(0, 100) * 255 / 100)
         if (bgAlpha > 0) {
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (bgAlpha shl 24) or BG_RGB }
-            c.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), 18 * dp, 18 * dp, bgPaint)
+            c.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), outerRadiusPx, outerRadiusPx, bgPaint)
         }
         val tileAlpha = tileOpacity.coerceIn(30, 100) * 255 / 100
 
@@ -127,7 +128,9 @@ object TreemapRenderer {
             if (rf.width() <= 0 || rf.height() <= 0) continue
             tile.color = color(r.item.changePct)
             tile.alpha = tileAlpha
-            c.drawRoundRect(rf, 5 * dp, 5 * dp, tile)
+            // 큰 칸은 위젯과 같은 곡률, 작은 칸은 크기에 비례해 줄여서 알약 모양이 되지 않게
+            val rr = minOf(innerRadiusPx, minOf(rf.width(), rf.height()) * 0.18f)
+            if (rr <= 0f) c.drawRect(rf, tile) else c.drawRoundRect(rf, rr, rr, tile)
             val fs = (sqrt(rf.width() * rf.height()) / 6.5f).coerceIn(8 * dp, 20 * dp)
             if (rf.height() < fs * 1.3f || rf.width() < fs * 1.6f) continue
             name.textSize = fs

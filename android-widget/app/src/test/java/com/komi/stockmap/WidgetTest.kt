@@ -45,11 +45,28 @@ class WidgetTest {
             ?: """{"items":[{"name":"삼성전자","value_krw":9e7,"change_pct":4.5},{"name":"엔비디아","value_krw":2e7,"change_pct":-0.8}],
                  "total_krw":1.1e8,"day_pl_krw":3e6,"day_pl_pct":2.8,"updated_at":1795938793}"""
         val p = Portfolio.parse(json)
-        val bmp = TreemapRenderer.render(p, 1000, 760, 2.75f, bgOpacity = 25, tileOpacity = 85)
+        val bmp = TreemapRenderer.render(p, 1000, 760, 2.75f, bgOpacity = 25, tileOpacity = 85,
+            outerRadiusPx = 28 * 2.75f, innerRadiusPx = 20 * 2.75f)
         assertEquals(1000, bmp.width)
         // 완전 투명 배경이면 모서리 픽셀이 투명해야 함
         val clear = TreemapRenderer.render(p, 400, 300, 2.75f, bgOpacity = 0, tileOpacity = 85)
         assertEquals(0, android.graphics.Color.alpha(clear.getPixel(2, 150)))
+        // 각지게: 배경 모서리 픽셀이 칠해져 있어야 함 (둥글면 모서리는 비어 있음)
+        val sq = TreemapRenderer.render(p, 400, 300, 2.75f, bgOpacity = 100, outerRadiusPx = 0f, innerRadiusPx = 0f)
+        assertEquals(255, android.graphics.Color.alpha(sq.getPixel(0, 0)))
+        val rd = TreemapRenderer.render(p, 400, 300, 2.75f, bgOpacity = 100, outerRadiusPx = 60f, innerRadiusPx = 20f)
+        assertEquals(0, android.graphics.Color.alpha(rd.getPixel(0, 0)))
+        System.getenv("STOCKMAP_SQUARE_OUT")?.let { out ->
+            val shot = TreemapRenderer.render(p, 1000, 760, 2.75f, bgOpacity = 25, tileOpacity = 85, outerRadiusPx = 0f, innerRadiusPx = 0f)
+            val b = Bitmap.createBitmap(1000, 760, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            c.drawPaint(android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(0f, 0f, 1000f, 760f,
+                    0xFF3A7BD5.toInt(), 0xFFF2A65A.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            })
+            c.drawBitmap(shot, 0f, 0f, null)
+            File(out).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
         System.getenv("STOCKMAP_RENDER_OUT")?.let { out ->
             // 배경화면 대신 그라데이션 위에 합성해서 투명 효과가 보이게 저장
             val shot = Bitmap.createBitmap(1000, 760, Bitmap.Config.ARGB_8888)
