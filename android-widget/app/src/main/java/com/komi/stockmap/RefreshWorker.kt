@@ -14,8 +14,12 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
             return Result.success()
         }
         return try {
-            // 아직 편집한 적 없으면 서버에 넣어 둔 목록으로 시작
-            val holdings = HoldingsStore.load(ctx) ?: Net.fetchServerHoldings(url).also { HoldingsStore.save(ctx, it) }
+            // 직접 편집해 저장한 적이 없으면 매번 서버 목록을 따라감 (서버에서 갱신하면 자동 반영)
+            val local = HoldingsStore.load(ctx)
+            val holdings = if (local != null && HoldingsStore.userEdited(ctx)) local
+                else runCatching { Net.fetchServerHoldings(url) }.getOrNull()
+                    ?.also { HoldingsStore.save(ctx, it, edited = false) }
+                    ?: local ?: error("목록 없음")
             val json = Net.computePortfolioJson(url, holdings)
             Portfolio.parse(json)  // 형식 확인
             Prefs.setLastJson(ctx, json)

@@ -100,6 +100,8 @@ class SetupTest {
         assertEquals("005930.KR", Holding.normSymbol(" 005930 "))
         assertEquals("AAPL", Holding.normSymbol("aapl"))
         assertEquals("GC=F", Holding.normSymbol("GC=F"))
+        assertEquals("0101N0.KR", Holding.normSymbol("0101n0"))
+        assertEquals("KRW", Holding.normSymbol("KRW"))
     }
 
     @Test
@@ -123,7 +125,7 @@ class SetupTest {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
         Prefs.setPageUrl(ctx, "https://example.invalid/p/testtoken123456")
-        HoldingsStore.save(ctx, listOf(Holding("005930", "삼성전자", 523.0, null), Holding("NVDA", "엔비디아", 80.0, 120.5)))
+        HoldingsStore.save(ctx, listOf(Holding("005930", "삼성전자", 523.0, null), Holding("NVDA", "엔비디아", 80.0, 120.5)), edited = true)
         val act = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val root = act.window.decorView
         root.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),

@@ -22,10 +22,11 @@ data class Holding(val s: String, val n: String, val q: Double, val a: Double?) 
             a = if (o.has("a") && !o.isNull("a")) o.optDouble("a") else null,
         )
 
-        /** 국내 6자리 코드는 시장(.KS/.KQ)을 서버가 판별하도록 .KR 로 */
+        /** 국내 코드(6자리 숫자, 또는 0101N0 같은 신규 영숫자 코드)는 시장(.KS/.KQ)을 서버가 판별하도록 .KR 로 */
         fun normSymbol(raw: String): String {
             val s = raw.trim().uppercase()
-            return if (s.length == 6 && s.all { it.isDigit() }) "$s.KR" else s
+            val kr = Regex("^\\d[0-9A-Z]{4}\\d$").matches(s) && Regex("\\d{2}").containsMatchIn(s)
+            return if (kr) "$s.KR" else s
         }
     }
 }
@@ -42,10 +43,15 @@ object HoldingsStore {
         }.getOrNull()
     }
 
-    fun save(c: Context, list: List<Holding>) {
+    /** edited=true: 사용자가 편집 화면에서 저장한 목록 (서버 목록이 바뀌어도 덮어쓰지 않음) */
+    fun save(c: Context, list: List<Holding>, edited: Boolean) {
         val arr = JSONArray().apply { list.forEach { put(it.toJson()) } }
-        sp(c).edit().putString("holdings", arr.toString()).apply()
+        sp(c).edit().putString("holdings", arr.toString()).putBoolean("user_edited", edited).apply()
     }
+
+    fun userEdited(c: Context): Boolean = sp(c).getBoolean("user_edited", false)
+
+    fun resetToServer(c: Context) = sp(c).edit().remove("holdings").putBoolean("user_edited", false).apply()
 }
 
 object Net {

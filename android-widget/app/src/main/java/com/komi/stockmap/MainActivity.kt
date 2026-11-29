@@ -37,8 +37,8 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         root.addView(TextView(this).apply {
-            text = "국내는 6자리 코드(예: 005930), 미국은 티커(예: AAPL). 이름을 비우면 자동으로 채워요. " +
-                "평단은 선택입니다. 저장하면 위젯에 바로 반영됩니다."
+            text = "국내는 6자리 코드(예: 005930), 미국은 티커(예: AAPL). 현금·예금·펀드는 코드에 KRW, 수량에 금액. " +
+                "이름을 비우면 자동으로 채워요. 평단은 선택. 여기서 저장하면 서버 목록 대신 이 목록을 씁니다."
             textSize = 13f
             alpha = 0.7f
             setPadding(0, 0, 0, dp(10))
@@ -104,12 +104,14 @@ class MainActivity : Activity() {
 
     private fun loadList() {
         val local = HoldingsStore.load(this)
-        if (local != null) { show(local); status.text = "휴대폰에 저장된 목록 (${local.size}종목)"; return }
+        if (local != null && HoldingsStore.userEdited(this)) {
+            show(local); status.text = "직접 저장한 목록 (${local.size}종목) · 메뉴에서 서버 목록으로 되돌릴 수 있어요"; return
+        }
         status.text = "서버에서 목록 불러오는 중…"
         Thread {
             val r = runCatching { Net.fetchServerHoldings(Prefs.pageUrl(this)) }
             runOnUiThread {
-                r.onSuccess { show(it); status.text = "서버 목록 (${it.size}종목) — 고친 뒤 저장하세요" }
+                r.onSuccess { show(it); status.text = "서버 목록 (${it.size}종목) · 자동 갱신 중. 고쳐서 저장하면 이 목록으로 고정" }
                  .onFailure { show(emptyList()); status.text = "목록을 못 불러왔어요: ${it.message}" }
             }
         }.start()
@@ -185,7 +187,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "확인해 주세요: " + problems.joinToString(", "), Toast.LENGTH_LONG).show()
             return
         }
-        HoldingsStore.save(this, list)
+        HoldingsStore.save(this, list, edited = true)
         StockMapWidget.drawAll(this, message = "갱신 중…")
         StockMapWidget.refreshNow(this)
         status.text = "저장했어요 (${list.size}종목). 위젯에 곧 반영됩니다."
@@ -207,7 +209,7 @@ class MainActivity : Activity() {
             2 -> AlertDialog.Builder(this)
                 .setMessage("휴대폰에서 고친 내용을 버리고 서버에 넣어 둔 목록으로 바꿀까요?")
                 .setPositiveButton("바꾸기") { _, _ ->
-                    getSharedPreferences("stockmap", MODE_PRIVATE).edit().remove("holdings").apply()
+                    HoldingsStore.resetToServer(this)
                     loadList()
                 }
                 .setNegativeButton("취소", null).show()

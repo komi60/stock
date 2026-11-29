@@ -64,6 +64,8 @@ async function quotes(url, ctx) {
 async function getQuotes(symbols, ctx) {
   const out = {};
   await Promise.all(symbols.map(async s => {
+    // KRW: 시세 없는 자산(현금·예금·펀드). 수량 = 원화 금액, 등락 없음(회색)
+    if (s === "KRW") { out[s] = { symbol: "KRW", price: 1, prev_close: 1, change_pct: null, currency: "KRW", name: "현금" }; return; }
     out[s] = s.endsWith(".KR") ? await quoteKR(s.slice(0, -3), ctx) : await quote(s, ctx);
   }));
   const currencies = [...new Set(Object.values(out).map(q => q && q.currency)
@@ -78,7 +80,8 @@ async function getQuotes(symbols, ctx) {
 
 const normSymbol = raw => {
   const s = String(raw || "").trim().toUpperCase();
-  return /^\d{6}$/.test(s) ? s + ".KR" : s;
+  // 국내 종목코드: 6자리 숫자, 또는 신규 ETF 처럼 숫자로 시작하는 6자리 영숫자 (예: 0101N0)
+  return /^\d[0-9A-Z]{4}\d$/.test(s) && /\d{2}/.test(s) ? s + ".KR" : s;
 };
 
 // 위젯 앱용: 보유 종목 + 시세를 합쳐 원화 평가금액/등락까지 계산해서 돌려준다
