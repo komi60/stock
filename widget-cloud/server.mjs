@@ -29,7 +29,7 @@ createServer(async (req, res) => {
     const url = `http://${req.headers.host || "localhost"}${req.url}`;
     const pending = [];
     const response = await worker.fetch(new Request(url, { method: req.method, headers: req.headers }),
-      {}, { waitUntil: p => pending.push(p) });
+      { PRESETS: process.env.PRESETS }, { waitUntil: p => pending.push(p) });
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
     await Promise.allSettled(pending);

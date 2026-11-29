@@ -17,14 +17,32 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/quotes") return quotes(url, ctx);
-    if (url.pathname === "/" || url.pathname === "/index.html") {
-      return new Response(PAGE, {
-        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
-      });
+    if (url.pathname === "/" || url.pathname === "/index.html") return page(PAGE);
+    // 개인 전용 주소: /p/<비밀토큰> → 환경변수 PRESETS 에 저장된 보유 종목을 미리 채운 페이지
+    const m = url.pathname.match(/^\/p\/([A-Za-z0-9_-]{12,64})\/?$/);
+    if (m) {
+      const preset = loadPresets(env)[m[1]];
+      if (!preset) return new Response("Not found", { status: 404 });
+      const inject = `<script>window.__PRESET__=${JSON.stringify(preset).replace(/</g, "\\u003c")};</script>`;
+      return page(PAGE.replace("</head>", inject + "</head>"), true);
     }
     return new Response("Not found", { status: 404 });
   },
 };
+
+function page(html, isPrivate = false) {
+  return new Response(html, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": isPrivate ? "private, no-store" : "no-cache",
+      ...(isPrivate ? { "x-robots-tag": "noindex", "referrer-policy": "no-referrer" } : {}),
+    },
+  });
+}
+
+function loadPresets(env) {
+  try { return JSON.parse((env && env.PRESETS) || "{}"); } catch { return {}; }
+}
 
 async function quotes(url, ctx) {
   const symbols = [...new Set((url.searchParams.get("s") || "")

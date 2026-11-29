@@ -113,7 +113,8 @@ body.compact{padding:0}
   const dec = s => JSON.parse(new TextDecoder().decode(
     Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))));
 
-  let holdings = store.get("holdings", []);
+  // 우선순위: 링크(#d=) > 이 휴대폰에 저장된 목록 > 개인 주소(/p/...)에 미리 넣어 둔 목록
+  let holdings = store.get("holdings", null) ?? window.__PRESET__ ?? [];
   const m = location.hash.match(/[#&]d=([\w-]+)/);
   if (m) {
     try { holdings = dec(m[1]); store.set("holdings", holdings); } catch (e) { console.warn("링크 데이터 오류", e); }
