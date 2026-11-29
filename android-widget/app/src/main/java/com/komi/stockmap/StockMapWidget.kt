@@ -76,11 +76,10 @@ class StockMapWidget : AppWidgetProvider() {
         }
 
         /**
-         * 모서리 반지름(비트맵 픽셀). 각지게: 0. 아니면 휴대폰이 위젯에 쓰는 곡률(안드로이드 12+ 시스템 값)을
-         * 바깥에, 같은 계열의 안쪽 곡률을 종목 칸에 써서 위젯 테두리와 같은 모양이 되게 한다.
+         * 모서리 반지름(비트맵 픽셀). 휴대폰 홈 화면이 위젯 바깥을 항상 둥글게 자르므로,
+         * 바깥은 그 시스템 곡률, 종목 칸은 같은 계열의 안쪽 곡률을 써서 모양을 통일한다.
          */
         fun cornerRadii(context: Context, scale: Float): Pair<Float, Float> {
-            if (Prefs.squareCorners(context)) return 0f to 0f
             val res = context.resources
             val density = res.displayMetrics.density
             val outer = if (Build.VERSION.SDK_INT >= 31)

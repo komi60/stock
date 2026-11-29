@@ -51,10 +51,6 @@ object Prefs {
     fun tileOpacity(c: Context): Int = sp(c).getInt("tile_opacity", 85)
     fun setTileOpacity(c: Context, v: Int) = sp(c).edit().putInt("tile_opacity", v.coerceIn(30, 100)).apply()
 
-    /** true = 모서리 각지게, false = 휴대폰 위젯 곡률에 맞춤 */
-    fun squareCorners(c: Context): Boolean = sp(c).getBoolean("square_corners", false)
-    fun setSquareCorners(c: Context, v: Boolean) = sp(c).edit().putBoolean("square_corners", v).apply()
-
     fun lastJson(c: Context): String? = sp(c).getString("last_json", null)
     fun setLastJson(c: Context, json: String) = sp(c).edit().putString("last_json", json).apply()
 }
