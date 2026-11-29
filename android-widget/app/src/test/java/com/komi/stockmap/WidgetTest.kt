@@ -32,6 +32,18 @@ class WidgetTest {
     }
 
     @Test
+    fun smallHoldingsGetMinimumArea() {
+        val w = TreemapRenderer.displayWeights(listOf(900.0, 90.0, 9.0, 1.0), minShare = 0.05)
+        assertEquals(1.0, w.sum(), 1e-9)
+        assertTrue(w.all { it >= 0.05 - 1e-9 })            // 모두 최소 5%
+        assertTrue(w[0] > w[1])                             // 큰 종목 순서 유지
+        assertEquals(0.9 / 0.99, w[0] / (w[0] + w[1]), 1e-6)  // 큰 종목끼리 비율 유지
+        // 종목이 아주 많으면 최소 비중 합이 60% 를 넘지 않음
+        val many = TreemapRenderer.displayWeights(List(30) { if (it == 0) 1000.0 else 1.0 }, minShare = 0.05)
+        assertTrue(many[0] >= 0.4 - 1e-9)
+    }
+
+    @Test
     fun colorsFollowKoreanConvention() {
         assertEquals(0xFFF4505A.toInt(), TreemapRenderer.color(0.5))   // 소폭 상승: 밝은 빨강
         assertEquals(0xFF8A1421.toInt(), TreemapRenderer.color(6.0))   // 급등: 진한 빨강

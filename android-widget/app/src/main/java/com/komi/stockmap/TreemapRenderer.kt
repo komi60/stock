@@ -33,12 +33,35 @@ object TreemapRenderer {
     data class Rect(val item: Item, val x: Float, val y: Float, val w: Float, val h: Float)
 
     /** Squarified treemap (Bruls et al.) */
-    fun squarify(items: List<Item>, x0: Float, y0: Float, w0: Float, h0: Float): List<Rect> {
+    /**
+     * 화면에 그릴 넓이 비중. 작은 종목도 이름이 보이도록 최소 비중(minShare)을 보장하고,
+     * 늘어난 만큼은 큰 종목들에서 비례해서 덜어낸다 (최소 비중 합은 최대 60%).
+     */
+    fun displayWeights(values: List<Double>, minShare: Double): List<Double> {
+        val total = values.sum()
+        if (total <= 0) return values.map { 0.0 }
+        val n = values.size
+        val floor = minOf(minShare, 0.6 / n)
+        val share = values.map { it / total }
+        // 바닥값 아래인 종목들을 floor 로 올리고, 나머지는 남은 비중을 원래 비율대로 나눔
+        var small = share.map { it < floor }
+        repeat(n) {  // 다시 나누면 바닥 아래로 내려가는 종목이 생길 수 있어 수렴할 때까지
+            val fixed = small.count { it } * floor
+            val bigSum = share.filterIndexed { i, _ -> !small[i] }.sum()
+            val next = share.mapIndexed { i, v -> small[i] || (bigSum > 0 && v / bigSum * (1 - fixed) < floor) }
+            if (next == small) return share.mapIndexed { i, v -> if (small[i]) floor else v / bigSum * (1 - fixed) }
+            small = next
+        }
+        return share
+    }
+
+    fun squarify(items: List<Item>, x0: Float, y0: Float, w0: Float, h0: Float, minShare: Double = 0.0): List<Rect> {
         val list = items.filter { it.valueKrw > 0 }.sortedByDescending { it.valueKrw }
-        val total = list.sumOf { it.valueKrw }
-        if (total <= 0 || w0 <= 0 || h0 <= 0) return emptyList()
-        val scale = (w0 * h0) / total
-        var rest = list.map { it to (it.valueKrw * scale).toFloat() }
+        if (list.isEmpty() || w0 <= 0 || h0 <= 0) return emptyList()
+        val weights = displayWeights(list.map { it.valueKrw }, minShare)
+        val area = w0 * h0
+        var rest = list.mapIndexed { i, it -> it to (weights[i] * area).toFloat() }
+            .sortedByDescending { it.second }
         var x = x0; var y = y0; var w = w0; var h = h0
         val out = mutableListOf<Rect>()
         fun worst(row: List<Pair<Item, Float>>, len: Float): Float {
@@ -116,7 +139,11 @@ object TreemapRenderer {
         // 트리맵
         val gap = 3 * dp
         val top = pad + headerH
-        val rects = squarify(p.items, pad, top, widthPx - 2 * pad, heightPx - top - pad)
+        val mapW = widthPx - 2 * pad
+        val mapH = heightPx - top - pad
+        // 최소 칸 크기 ≈ 48dp × 34dp (이름 + 등락률이 들어가는 정도)
+        val minShare = if (mapW > 0 && mapH > 0) (48 * dp * 34 * dp / (mapW * mapH)).toDouble() else 0.0
+        val rects = squarify(p.items, pad, top, mapW, mapH, minShare)
         val tile = Paint(Paint.ANTI_ALIAS_FLAG)
         val name = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
@@ -131,20 +158,48 @@ object TreemapRenderer {
             // 큰 칸은 위젯과 같은 곡률, 작은 칸은 크기에 비례해 줄여서 알약 모양이 되지 않게
             val rr = minOf(innerRadiusPx, minOf(rf.width(), rf.height()) * 0.18f)
             if (rr <= 0f) c.drawRect(rf, tile) else c.drawRoundRect(rf, rr, rr, tile)
-            val fs = (sqrt(rf.width() * rf.height()) / 6.5f).coerceIn(8 * dp, 20 * dp)
-            if (rf.height() < fs * 1.3f || rf.width() < fs * 1.6f) continue
+            val fs = (sqrt(rf.width() * rf.height()) / 6.5f).coerceIn(7 * dp, 20 * dp)
+            if (rf.height() < fs * 1.2f || rf.width() < fs * 1.4f) continue
+            // 이름이 칸보다 길면: ① 글자를 최대 35% 줄이고 ② 그래도 넘치면 두 줄로 ③ 그래도 넘치면 …
+            val maxW = rf.width() - 4 * dp
             name.textSize = fs
-            val label = ellipsize(r.item.name, name, rf.width() - 4 * dp)
-            val showPct = rf.height() > fs * 2.5f
-            val cy = rf.centerY() + if (showPct) -fs * 0.15f else fs * 0.35f
-            c.drawText(label, rf.centerX(), cy, name)
+            val full = name.measureText(r.item.name)
+            if (full > maxW) name.textSize = maxOf(fs * 0.65f, 6.5f * dp, fs * maxW / full)
+            val lineH = name.textSize * 1.1f
+            var lines = listOf(r.item.name)
+            if (name.measureText(r.item.name) > maxW) {
+                val two = splitTwo(r.item.name, name, maxW)
+                val pctRoom = if (rf.height() > lineH * 2 + fs * 1.4f) fs * 1.05f else 0f
+                if (two != null && rf.height() > lineH * 2 + pctRoom * 0.5f) lines = two
+            }
+            lines = lines.map { ellipsize(it, name, maxW) }
+            val blockH = lineH * lines.size
+            val showPct = rf.height() > blockH + fs * 1.3f
+            val pctH = if (showPct) fs * 1.05f else 0f
+            var y = rf.centerY() - (blockH + pctH) / 2 + name.textSize * 0.9f
+            for (line in lines) { c.drawText(line, rf.centerX(), y, name); y += lineH }
             if (showPct) {
                 pct.textSize = fs * 0.8f
                 c.drawText(signed(r.item.changePct, if (abs(r.item.changePct ?: 0.0) < 0.1) 2 else 1),
-                    rf.centerX(), cy + fs * 1.05f, pct)
+                    rf.centerX(), y - lineH + fs * 1.05f, pct)
             }
         }
         return bmp
+    }
+
+    /** 이름을 두 줄로: 영문/숫자↔한글 경계나 가운데에서 나눠 두 줄 모두 들어가면 반환 */
+    private fun splitTwo(s: String, p: Paint, maxW: Float): List<String>? {
+        if (s.length < 4) return null
+        val mid = s.length / 2
+        val candidates = (1 until s.length).sortedBy { i ->
+            val boundary = (s[i - 1].isLetterOrDigit() && s[i - 1].code < 128) != (s[i].code < 128)
+            kotlin.math.abs(i - mid) - if (boundary || s[i] == ' ') 3 else 0
+        }
+        for (i in candidates.take(6)) {
+            val a = s.substring(0, i).trim(); val b = s.substring(i).trim()
+            if (p.measureText(a) <= maxW && p.measureText(b) <= maxW) return listOf(a, b)
+        }
+        return null
     }
 
     private fun ellipsize(s: String, p: Paint, maxW: Float): String {
