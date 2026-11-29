@@ -2,8 +2,6 @@ package com.komi.stockmap
 
 import android.content.Context
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 data class Item(val name: String, val valueKrw: Double, val changePct: Double?)
 
@@ -56,20 +54,5 @@ object Api {
         val i = u.indexOf("/p/")
         if (!u.startsWith("https://") || i < 0) return null
         return u.substring(0, i) + "/api/p/" + u.substring(i + 3)
-    }
-
-    fun fetch(pageUrl: String): String {
-        val url = dataUrl(pageUrl) ?: error("주소 형식 오류 (https://…/p/… 이어야 함)")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 15_000
-        conn.setRequestProperty("Accept", "application/json")
-        try {
-            val code = conn.responseCode
-            if (code != 200) error("서버 응답 $code")
-            return conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
     }
 }

@@ -40,7 +40,7 @@ ol{padding-left:20px}li{margin:8px 0}.warn{background:#fff4e5;border-radius:10px
 @media (prefers-color-scheme:dark){body{background:#101216;color:#f2f4f6}.warn{background:#3a2e1a}}
 </style></head><body>
 <h1>내 종목 맵 위젯</h1><p class="sub">갤럭시(안드로이드 10 이상) 홈 화면 위젯</p>
-<a class="btn" href="StockMap.apk" download>APK 내려받기 (약 5MB)</a>
+<a class="btn" href="StockMap.apk" download>APK 내려받기 (v1.1, 약 5MB)</a>
 <ol>
 <li>위 버튼을 누르고, 다운로드가 끝나면 알림이나 <b>내 파일 › 다운로드</b>에서 <b>StockMap.apk</b>를 누릅니다.</li>
 <li>"출처를 알 수 없는 앱" 안내가 나오면 <b>설정</b> → <b>이 출처 허용</b>을 켜고 돌아와 <b>설치</b>를 누릅니다.

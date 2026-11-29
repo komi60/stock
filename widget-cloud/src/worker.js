@@ -26,10 +26,12 @@ export default {
       const inject = `<script>window.__PRESET__=${JSON.stringify(preset).replace(/</g, "\\u003c")};</script>`;
       return page(PAGE.replace("</head>", inject + "</head>"), true);
     }
-    const api = url.pathname.match(/^\/api\/p\/([A-Za-z0-9_-]{12,64})$/);
+    const api = url.pathname.match(/^\/api\/p\/([A-Za-z0-9_-]{12,64})(\/holdings)?$/);
     if (api) {
       const preset = loadPresets(env)[api[1]];
       if (!preset) return json({ error: "not found" }, 404);
+      // /holdings: 서버에 넣어 둔 종목 목록 그대로 (앱 편집 화면의 초기값)
+      if (api[2]) return json({ holdings: preset });
       return json(await portfolio(preset, ctx));
     }
     return new Response("Not found", { status: 404 });

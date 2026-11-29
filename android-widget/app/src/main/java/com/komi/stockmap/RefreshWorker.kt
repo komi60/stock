@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 
-/** 서버에서 보유 종목+시세를 받아 저장하고 위젯을 다시 그린다 */
+/** 내 종목 목록(휴대폰 저장) + 공개 시세 → 위젯 다시 그리기 */
 class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val ctx = applicationContext
@@ -14,7 +14,9 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
             return Result.success()
         }
         return try {
-            val json = Api.fetch(url)
+            // 아직 편집한 적 없으면 서버에 넣어 둔 목록으로 시작
+            val holdings = HoldingsStore.load(ctx) ?: Net.fetchServerHoldings(url).also { HoldingsStore.save(ctx, it) }
+            val json = Net.computePortfolioJson(url, holdings)
             Portfolio.parse(json)  // 형식 확인
             Prefs.setLastJson(ctx, json)
             StockMapWidget.drawAll(ctx)

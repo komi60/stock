@@ -52,3 +52,58 @@ class WidgetTest {
         }
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class SetupTest {
+    @Test
+    fun normSymbolKorean() {
+        assertEquals("005930.KR", Holding.normSymbol(" 005930 "))
+        assertEquals("AAPL", Holding.normSymbol("aapl"))
+        assertEquals("GC=F", Holding.normSymbol("GC=F"))
+    }
+
+    @Test
+    fun portfolioFromRealQuotes() {
+        val f = System.getenv("STOCKMAP_QUOTES_JSON")?.let { File(it) }?.takeIf { it.exists() } ?: return
+        val holdings = listOf(Holding("005930", "삼성전자", 10.0, null), Holding("NVDA", "", 2.0, 100.0),
+            Holding("ZZZZZZ", "없는종목", 1.0, null))
+        val data = org.json.JSONObject(f.readText())
+        val p = Portfolio.parse(Net.portfolioFromQuotes(holdings, data))
+        val q = data.getJSONObject("quotes")
+        val sam = q.getJSONObject("005930.KR").getDouble("price") * 10
+        val nv = q.getJSONObject("NVDA").getDouble("price") * 2 * data.getJSONObject("fx").getDouble("USD")
+        assertEquals(sam + nv, p.totalKrw, 1.0)
+        assertEquals("삼성전자", p.items.first { it.valueKrw == sam }.name)
+        assertEquals("NVIDIA Corporation", p.items.first { it.valueKrw > 0 && it.valueKrw != sam }.name)  // 이름 비우면 자동
+        assertEquals(0.0, p.items.first { it.name == "없는종목" }.valueKrw, 0.0)
+    }
+
+    @Test
+    fun setupScreenShowsSavedHoldingsAndSaves() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
+        Prefs.setPageUrl(ctx, "https://example.invalid/p/testtoken123456")
+        HoldingsStore.save(ctx, listOf(Holding("005930", "삼성전자", 523.0, null), Holding("NVDA", "엔비디아", 80.0, 120.5)))
+        val act = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val root = act.window.decorView
+        root.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(1500, android.view.View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1080, 1500)
+        System.getenv("STOCKMAP_SETUP_OUT")?.let { out ->
+            val bmp = Bitmap.createBitmap(1080, 1500, Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bmp))
+            File(out).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        // 수량 바꿔서 저장 → 휴대폰 저장소에 반영
+        val content = act.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup
+        val scroll = (0 until content.childCount).map { content.getChildAt(it) }.first { it is android.widget.ScrollView } as android.widget.ScrollView
+        val rows = scroll.getChildAt(0) as android.view.ViewGroup
+        assertEquals(2, rows.childCount)
+        ((rows.getChildAt(0) as android.view.ViewGroup).getChildAt(2) as android.widget.EditText).setText("600")
+        val buttons = content.getChildAt(content.childCount - 1) as android.view.ViewGroup
+        (buttons.getChildAt(1) as android.widget.Button).performClick()
+        val saved = HoldingsStore.load(ctx)!!
+        assertEquals(600.0, saved[0].q, 0.0)
+        assertEquals(120.5, saved[1].a!!, 0.0)
+    }
+}

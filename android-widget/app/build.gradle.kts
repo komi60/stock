@@ -15,8 +15,8 @@ android {
         applicationId = "com.komi.stockmap"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         buildConfigField("String", "DEFAULT_URL", "\"$stockMapUrl\"")
     }
 
@@ -51,7 +51,9 @@ android {
                 it.systemProperty("robolectric.dependency.dir", dir)
             }
             System.getenv("STOCKMAP_SAMPLE_JSON")?.let { v -> it.environment("STOCKMAP_SAMPLE_JSON", v) }
-            System.getenv("STOCKMAP_RENDER_OUT")?.let { v -> it.environment("STOCKMAP_RENDER_OUT", v) }
+            listOf("STOCKMAP_RENDER_OUT", "STOCKMAP_QUOTES_JSON", "STOCKMAP_SETUP_OUT").forEach { k ->
+                System.getenv(k)?.let { v -> it.environment(k, v) }
+            }
         }
     }
 }
@@ -59,5 +61,6 @@ android {
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.work:work-testing:2.9.1")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }

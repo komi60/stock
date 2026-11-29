@@ -2,33 +2,183 @@ package com.komi.stockmap
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 
-/** 앱 화면: 개인 주소의 전체 페이지(편집·수익률 전환 가능)를 그대로 보여 준다 */
+/** 설정 화면: 위젯에 표시할 보유 종목 편집 (휴대폰에 저장) */
 class MainActivity : Activity() {
-    private lateinit var web: WebView
+    private lateinit var rows: LinearLayout
+    private lateinit var status: TextView
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        web = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            webViewClient = WebViewClient()
+        title = "보유 종목 설정"
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        setContentView(web)
-        if (Api.dataUrl(Prefs.pageUrl(this)) == null) askUrl() else load()
+        root.addView(TextView(this).apply {
+            text = "국내는 6자리 코드(예: 005930), 미국은 티커(예: AAPL). 이름을 비우면 자동으로 채워요. " +
+                "평단은 선택입니다. 저장하면 위젯에 바로 반영됩니다."
+            textSize = 13f
+            alpha = 0.7f
+            setPadding(0, 0, 0, dp(10))
+        })
+        root.addView(rowView(header = true))
+        rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(rows) },
+            LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        status = TextView(this).apply { textSize = 12f; alpha = 0.7f; setPadding(0, dp(6), 0, dp(6)) }
+        root.addView(status)
+
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(Button(this).apply {
+            text = "+ 종목 추가"
+            setOnClickListener { addRow(null).let { r -> (r.getChildAt(0) as EditText).requestFocus() } }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        buttons.addView(Button(this).apply {
+            text = "저장"
+            setOnClickListener { save() }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+        root.addView(buttons)
+        setContentView(root)
+
         StockMapWidget.schedulePeriodic(this)
+        if (Api.dataUrl(Prefs.pageUrl(this)) == null) askUrl() else loadList()
     }
 
-    private fun load() {
-        web.loadUrl(Prefs.pageUrl(this))
+    // ─── 목록 ───────────────────────────────────────────────
+
+    private fun loadList() {
+        val local = HoldingsStore.load(this)
+        if (local != null) { show(local); status.text = "휴대폰에 저장된 목록 (${local.size}종목)"; return }
+        status.text = "서버에서 목록 불러오는 중…"
+        Thread {
+            val r = runCatching { Net.fetchServerHoldings(Prefs.pageUrl(this)) }
+            runOnUiThread {
+                r.onSuccess { show(it); status.text = "서버 목록 (${it.size}종목) — 고친 뒤 저장하세요" }
+                 .onFailure { show(emptyList()); status.text = "목록을 못 불러왔어요: ${it.message}" }
+            }
+        }.start()
+    }
+
+    private fun show(list: List<Holding>) {
+        rows.removeAllViews()
+        if (list.isEmpty()) addRow(null) else list.forEach { addRow(it) }
+    }
+
+    private fun field(hint: String, numeric: Boolean, weight: Float) = EditText(this).apply {
+        this.hint = hint
+        textSize = 14f
+        setSingleLine()
+        inputType = if (numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, weight)
+    }
+
+    private fun rowView(header: Boolean = false): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        if (header) {
+            listOf("코드" to 1.1f, "이름" to 1.4f, "수량" to 0.9f, "평단" to 1f).forEach { (t, w) ->
+                addView(TextView(context).apply { text = t; textSize = 12f; alpha = 0.6f },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, w))
+            }
+            addView(View(context), LinearLayout.LayoutParams(dp(40), 1))
+        }
+    }
+
+    private fun addRow(h: Holding?): LinearLayout {
+        val row = rowView()
+        row.addView(field("005930", false, 1.1f).apply { setText(h?.s ?: "") })
+        row.addView(field("자동", false, 1.4f).apply {
+            inputType = InputType.TYPE_CLASS_TEXT; setText(h?.n ?: "")
+        })
+        row.addView(field("0", true, 0.9f).apply { setText(h?.q?.let(::fmt) ?: "") })
+        row.addView(field("선택", true, 1f).apply { setText(h?.a?.let(::fmt) ?: "") })
+        row.addView(ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_delete)
+            background = null
+            contentDescription = "삭제"
+            setOnClickListener { rows.removeView(row) }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        rows.addView(row)
+        return row
+    }
+
+    private fun fmt(v: Double): String =
+        if (v == Math.floor(v) && v < 1e15) v.toLong().toString() else v.toString()
+
+    private fun readRows(): Pair<List<Holding>, List<String>> {
+        val list = mutableListOf<Holding>()
+        val problems = mutableListOf<String>()
+        for (i in 0 until rows.childCount) {
+            val r = rows.getChildAt(i) as LinearLayout
+            val code = (r.getChildAt(0) as EditText).text.toString().trim().uppercase()
+            val name = (r.getChildAt(1) as EditText).text.toString().trim()
+            val qty = (r.getChildAt(2) as EditText).text.toString().replace(",", "").toDoubleOrNull()
+            val avg = (r.getChildAt(3) as EditText).text.toString().replace(",", "").toDoubleOrNull()
+            if (code.isEmpty() && qty == null) continue  // 빈 줄
+            if (code.isEmpty() || !code.matches(Regex("[A-Z0-9.\\-=^]{1,20}"))) { problems += "${i + 1}번째 줄 코드"; continue }
+            if (qty == null || qty <= 0) { problems += "${i + 1}번째 줄 수량"; continue }
+            list += Holding(code, name, qty, avg?.takeIf { it > 0 })
+        }
+        return list to problems
+    }
+
+    private fun save() {
+        val (list, problems) = readRows()
+        if (problems.isNotEmpty()) {
+            Toast.makeText(this, "확인해 주세요: " + problems.joinToString(", "), Toast.LENGTH_LONG).show()
+            return
+        }
+        HoldingsStore.save(this, list)
+        StockMapWidget.drawAll(this, message = "갱신 중…")
         StockMapWidget.refreshNow(this)
+        status.text = "저장했어요 (${list.size}종목). 위젯에 곧 반영됩니다."
+        Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
+    }
+
+    // ─── 메뉴 ───────────────────────────────────────────────
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(0, 1, 0, "지도 크게 보기")
+        menu.add(0, 2, 1, "서버 목록으로 되돌리기")
+        menu.add(0, 3, 2, "주소 변경")
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            1 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Prefs.pageUrl(this))))
+            2 -> AlertDialog.Builder(this)
+                .setMessage("휴대폰에서 고친 내용을 버리고 서버에 넣어 둔 목록으로 바꿀까요?")
+                .setPositiveButton("바꾸기") { _, _ ->
+                    getSharedPreferences("stockmap", MODE_PRIVATE).edit().remove("holdings").apply()
+                    loadList()
+                }
+                .setNegativeButton("취소", null).show()
+            3 -> askUrl()
+        }
+        return true
     }
 
     private fun askUrl() {
@@ -48,29 +198,11 @@ class MainActivity : Activity() {
                     askUrl()
                 } else {
                     Prefs.setPageUrl(this, url)
-                    load()
+                    loadList()
+                    StockMapWidget.refreshNow(this)
                 }
             }
             .setCancelable(false)
             .show()
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, 1, 0, "새로고침")
-        menu.add(0, 2, 1, "주소 변경")
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            1 -> load()
-            2 -> askUrl()
-        }
-        return true
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 }
