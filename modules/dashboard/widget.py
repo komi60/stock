@@ -4,7 +4,8 @@
 - GET /widget              : 트리맵 페이지 (사각형 크기=평가금액, 색=등락률)
 - GET /api/widget/holdings : 보유 종목 + 실시간 시세 JSON
 
-보유 종목은 config/holdings.yaml 에서 읽는다 (요청마다 다시 읽으므로 수정 즉시 반영).
+보유 종목은 config/holdings.yaml 의 sources 에 따라 증권사 계좌(KIS/토스)에서 직접 읽거나,
+yaml 에 직접 적은 목록을 쓴다 (broker/holdings_sources.py).
 시세는 서버에서 Yahoo Finance 차트 API 로 가져온다 (국내 .KS/.KQ, 미국 티커 모두 지원).
 """
 
@@ -20,6 +21,8 @@ import yaml
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from loguru import logger
+
+from broker.holdings_sources import build_sources, manual_holdings, merge_holdings
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 HOLDINGS_FILE = CONFIG_DIR / "holdings.yaml"
@@ -40,7 +43,25 @@ def load_holdings_config() -> dict[str, Any]:
     data["_is_example"] = path == EXAMPLE_FILE
     data.setdefault("holdings", [])
     data.setdefault("refresh_seconds", 30)
+    data.setdefault("sources", ["manual"])
     return data
+
+
+async def fetch_quote_kr(client: httpx.AsyncClient, symbol: str) -> dict[str, Any]:
+    """'005930.KR' 처럼 시장 미지정 국내 종목: 코스피(.KS) 먼저, 없으면 코스닥(.KQ)."""
+    code = symbol[:-3]
+    known = _kr_market.get(code)
+    if known:
+        return await fetch_quote(client, f"{code}{known}")
+    for suffix in (".KS", ".KQ"):
+        q = await fetch_quote(client, f"{code}{suffix}")
+        if q.get("price") is not None:
+            _kr_market[code] = suffix
+            return q
+    return q
+
+
+_kr_market: dict[str, str] = {}
 
 
 def parse_chart_meta(meta: dict[str, Any]) -> dict[str, Any]:
@@ -115,13 +136,42 @@ def build_rows(holdings: list[dict[str, Any]], quotes: dict[str, dict[str, Any]]
     return rows
 
 
+_sources_cache: dict[str, Any] = {}
+
+
+def _get_sources(names: list[str]) -> list[Any]:
+    """소스 객체는 토큰/캐시를 들고 있으므로 재사용한다."""
+    key = ",".join(names)
+    if key not in _sources_cache:
+        _sources_cache[key] = build_sources(names)
+    return _sources_cache[key]
+
+
+async def collect_holdings(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    names = [str(n).lower() for n in cfg["sources"]]
+    items: list[dict[str, Any]] = []
+    status: dict[str, Any] = {}
+    if "manual" in names:
+        items += manual_holdings(cfg)
+        status["manual"] = {"ok": True}
+    sources = _get_sources([n for n in names if n != "manual"])
+    results = await asyncio.gather(*(src.get() for src in sources))
+    for src, got in zip(sources, results):
+        items += got
+        status[src.name] = {"ok": src.last_error is None, "error": src.last_error,
+                            "count": len(got)}
+    return merge_holdings([h for h in items if h["qty"] > 0]), status
+
+
 async def get_widget_data() -> dict[str, Any]:
     cfg = load_holdings_config()
-    holdings = [h for h in cfg["holdings"] if h.get("symbol")]
+    holdings, source_status = await collect_holdings(cfg)
     symbols = sorted({str(h["symbol"]) for h in holdings})
 
     async with httpx.AsyncClient(timeout=8.0, headers=_HEADERS) as client:
-        results = await asyncio.gather(*(fetch_quote(client, s) for s in symbols))
+        results = await asyncio.gather(*(
+            fetch_quote_kr(client, s) if s.endswith(".KR") else fetch_quote(client, s)
+            for s in symbols))
         quotes = dict(zip(symbols, results))
 
         # 원화가 아닌 통화는 환율로 환산
@@ -145,6 +195,7 @@ async def get_widget_data() -> dict[str, Any]:
         "day_pl_pct": (day_pl / prev_total * 100) if prev_total else None,
         "fx": fx,
         "is_example": cfg["_is_example"],
+        "sources": source_status,
         "refresh_seconds": int(cfg["refresh_seconds"]),
         "updated_at": int(time.time()),
     }
