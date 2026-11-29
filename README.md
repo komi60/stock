@@ -101,6 +101,10 @@ python main.py
 
 PC·증권사 키 없이 Cloudflare Workers(무료)에서 도는 버전. 종목은 휴대폰에서 직접 입력하고 시세만 공개 정보로 받아옵니다. 자세한 내용은 [widget-cloud/README.md](widget-cloud/README.md).
 
+### 갤럭시 홈 화면 위젯 앱 (`android-widget/`)
+
+배경화면에 트리맵 위젯을 띄우는 안드로이드 앱. 데이터는 `widget-cloud` 서버의 개인 주소에서 받습니다. [android-widget/README.md](android-widget/README.md)
+
 ## 스케줄러
 
 | 시간 | 작업 |

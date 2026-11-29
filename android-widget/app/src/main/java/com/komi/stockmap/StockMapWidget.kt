@@ -1,0 +1,119 @@
+package com.komi.stockmap
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.widget.RemoteViews
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Constraints
+import java.util.concurrent.TimeUnit
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class StockMapWidget : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        // 마지막 데이터로 즉시 그리고, 새 시세를 받아 온다
+        drawAll(context)
+        refreshNow(context)
+        schedulePeriodic(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        draw(context, manager, id)  // 크기 바뀌면 다시 그리기 (네트워크 없이)
+    }
+
+    override fun onEnabled(context: Context) = schedulePeriodic(context)
+
+    override fun onDisabled(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_REFRESH) {
+            drawAll(context, message = "갱신 중…")
+            refreshNow(context)
+        }
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "com.komi.stockmap.REFRESH"
+        private const val PERIODIC = "stockmap-periodic"
+        private const val ONCE = "stockmap-once"
+
+        fun refreshNow(context: Context) {
+            val req = OneTimeWorkRequestBuilder<RefreshWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.REPLACE, req)
+        }
+
+        /** 안드로이드가 허용하는 최소 주기(15분)로 자동 갱신 */
+        fun schedulePeriodic(context: Context) {
+            val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+        }
+
+        fun drawAll(context: Context, message: String? = null) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, StockMapWidget::class.java))
+            for (id in ids) draw(context, manager, id, message)
+        }
+
+        fun draw(context: Context, manager: AppWidgetManager, id: Int, message: String? = null) {
+            val views = RemoteViews(context.packageName, R.layout.widget)
+            val density = context.resources.displayMetrics.density
+            val opts = manager.getAppWidgetOptions(id)
+            // 세로 화면 기준: 가로=minWidth, 세로=maxHeight (dp)
+            var wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+            var hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
+            if (wDp <= 0) wDp = 250
+            if (hDp <= 0) hDp = 180
+            // 위젯 비트맵 메모리 제한 때문에 긴 변을 900px 이하로
+            val scale = min(1f, 900f / (maxOf(wDp, hDp) * density))
+            val d = density * scale
+            val wPx = (wDp * d).roundToInt()
+            val hPx = (hDp * d).roundToInt()
+
+            val json = Prefs.lastJson(context)
+            val portfolio = json?.let { runCatching { Portfolio.parse(it) }.getOrNull() }
+            val noUrl = Api.dataUrl(Prefs.pageUrl(context)) == null
+            if (portfolio == null) {
+                views.setViewVisibility(R.id.placeholder, View.VISIBLE)
+                views.setTextViewText(R.id.placeholder,
+                    if (noUrl) "앱을 열어 내 주소를 넣어 주세요" else (message ?: "불러오는 중…"))
+                views.setImageViewBitmap(R.id.map, TreemapRenderer.render(null, wPx, hPx, d, ""))
+            } else {
+                views.setViewVisibility(R.id.placeholder, View.GONE)
+                views.setImageViewBitmap(R.id.map, TreemapRenderer.render(portfolio, wPx, hPx, d, message))
+            }
+
+            // 지도 누르면 앱 열기, 오른쪽 위 버튼은 즉시 새로고침
+            val open = PendingIntent.getActivity(context, 0,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            views.setOnClickPendingIntent(R.id.map, open)
+            views.setOnClickPendingIntent(R.id.placeholder, open)
+            val refresh = PendingIntent.getBroadcast(context, 1,
+                Intent(context, StockMapWidget::class.java).setAction(ACTION_REFRESH),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            views.setOnClickPendingIntent(R.id.refresh, refresh)
+
+            manager.updateAppWidget(id, views)
+        }
+    }
+}

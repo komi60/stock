@@ -26,6 +26,12 @@ export default {
       const inject = `<script>window.__PRESET__=${JSON.stringify(preset).replace(/</g, "\\u003c")};</script>`;
       return page(PAGE.replace("</head>", inject + "</head>"), true);
     }
+    const api = url.pathname.match(/^\/api\/p\/([A-Za-z0-9_-]{12,64})$/);
+    if (api) {
+      const preset = loadPresets(env)[api[1]];
+      if (!preset) return json({ error: "not found" }, 404);
+      return json(await portfolio(preset, ctx));
+    }
     return new Response("Not found", { status: 404 });
   },
 };
@@ -50,12 +56,14 @@ async function quotes(url, ctx) {
   if (!symbols.length || symbols.length > MAX_SYMBOLS || !symbols.every(s => SYMBOL_RE.test(s))) {
     return json({ error: "s 파라미터: 쉼표로 구분한 심볼 1~40개" }, 400);
   }
+  return json({ ...(await getQuotes(symbols, ctx)), updated_at: Math.floor(Date.now() / 1000) });
+}
 
+async function getQuotes(symbols, ctx) {
   const out = {};
   await Promise.all(symbols.map(async s => {
     out[s] = s.endsWith(".KR") ? await quoteKR(s.slice(0, -3), ctx) : await quote(s, ctx);
   }));
-
   const currencies = [...new Set(Object.values(out).map(q => q && q.currency)
     .filter(c => c && c !== "KRW"))];
   const fx = { KRW: 1 };
@@ -63,8 +71,37 @@ async function quotes(url, ctx) {
     const q = await quote(`${c}KRW=X`, ctx);
     if (q && q.price) fx[c] = q.price;
   }));
+  return { quotes: out, fx };
+}
 
-  return json({ quotes: out, fx, updated_at: Math.floor(Date.now() / 1000) });
+const normSymbol = raw => {
+  const s = String(raw || "").trim().toUpperCase();
+  return /^\d{6}$/.test(s) ? s + ".KR" : s;
+};
+
+// 위젯 앱용: 보유 종목 + 시세를 합쳐 원화 평가금액/등락까지 계산해서 돌려준다
+async function portfolio(holdings, ctx) {
+  const symbols = [...new Set(holdings.map(h => normSymbol(h.s)))].filter(s => SYMBOL_RE.test(s));
+  const { quotes: qs, fx } = await getQuotes(symbols, ctx);
+  const items = holdings.map(h => {
+    const q = qs[normSymbol(h.s)];
+    const rate = q ? fx[q.currency] : undefined;
+    const ok = q && q.price != null && rate != null;
+    return {
+      name: h.n || (q && q.name) || h.s,
+      value_krw: ok ? q.price * h.q * rate : 0,
+      day_pl_krw: ok && q.prev_close ? (q.price - q.prev_close) * h.q * rate : 0,
+      change_pct: q ? q.change_pct : null,
+      return_pct: h.a && q && q.price != null ? (q.price - h.a) / h.a * 100 : null,
+    };
+  }).sort((a, b) => b.value_krw - a.value_krw);
+  const total = items.reduce((s, i) => s + i.value_krw, 0);
+  const dayPl = items.reduce((s, i) => s + i.day_pl_krw, 0);
+  return {
+    items, total_krw: total, day_pl_krw: dayPl,
+    day_pl_pct: total - dayPl ? dayPl / (total - dayPl) * 100 : null,
+    updated_at: Math.floor(Date.now() / 1000),
+  };
 }
 
 // 시장을 모르는 국내 6자리 코드: 코스피(.KS) → 코스닥(.KQ) 순으로 시도.

@@ -1,0 +1,63 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// 개인 주소는 저장소에 넣지 않는다: 빌드할 때 -PstockMapUrl=https://.../p/<토큰> 으로 넘기거나,
+// 비워 두면 앱을 처음 열 때 주소를 입력받는다.
+val stockMapUrl: String = (project.findProperty("stockMapUrl") as String?) ?: ""
+
+android {
+    namespace = "com.komi.stockmap"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.komi.stockmap"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+        buildConfigField("String", "DEFAULT_URL", "\"$stockMapUrl\"")
+    }
+
+    buildFeatures { buildConfig = true }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("STOCKMAP_KEYSTORE") ?: "stockmap.keystore")
+            storePassword = System.getenv("STOCKMAP_KEYSTORE_PASSWORD") ?: ""
+            keyAlias = "stockmap"
+            keyPassword = System.getenv("STOCKMAP_KEYSTORE_PASSWORD") ?: ""
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Robolectric 런타임 jar 를 미리 받아 둔 폴더가 있으면 오프라인으로 사용
+            System.getenv("ROBOLECTRIC_DEPS_DIR")?.let { dir ->
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", dir)
+            }
+            System.getenv("STOCKMAP_SAMPLE_JSON")?.let { v -> it.environment("STOCKMAP_SAMPLE_JSON", v) }
+            System.getenv("STOCKMAP_RENDER_OUT")?.let { v -> it.environment("STOCKMAP_RENDER_OUT", v) }
+        }
+    }
+}
+
+dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+}
