@@ -1,0 +1,10 @@
+name = "my-stock-map"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# page.html 을 문자열로 번들
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = false

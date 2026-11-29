@@ -97,6 +97,10 @@ python main.py
 - URL 옵션: `?compact=1` (상단 합계 숨김), `?theme=dark`, `?bg=transparent`
 - 시세: Yahoo Finance (국내 `005930.KS`/`.KQ`, 미국 티커), 미국 종목은 실시간 환율로 원화 환산
 
+### PC 없이 쓰는 버전 (`widget-cloud/`)
+
+PC·증권사 키 없이 Cloudflare Workers(무료)에서 도는 버전. 종목은 휴대폰에서 직접 입력하고 시세만 공개 정보로 받아옵니다. 자세한 내용은 [widget-cloud/README.md](widget-cloud/README.md).
+
 ## 스케줄러
 
 | 시간 | 작업 |

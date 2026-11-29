@@ -53,12 +53,15 @@ async def fetch_quote_kr(client: httpx.AsyncClient, symbol: str) -> dict[str, An
     known = _kr_market.get(code)
     if known:
         return await fetch_quote(client, f"{code}{known}")
-    for suffix in (".KS", ".KQ"):
+    # 시장을 잘못 붙이면 Yahoo 가 엉뚱한 MUTUALFUND 항목(다른 가격)을 돌려주므로 거래소·종류 확인
+    q: dict[str, Any] = {}
+    for suffix, exchange in ((".KS", "KSC"), (".KQ", "KOE")):
         q = await fetch_quote(client, f"{code}{suffix}")
-        if q.get("price") is not None:
+        if (q.get("price") is not None and q.get("exchange") == exchange
+                and q.get("type") in ("EQUITY", "ETF")):
             _kr_market[code] = suffix
             return q
-    return q
+    return {**q, "price": None, "error": "국내 종목을 찾지 못함"}
 
 
 _kr_market: dict[str, str] = {}
@@ -77,6 +80,8 @@ def parse_chart_meta(meta: dict[str, Any]) -> dict[str, Any]:
         "change_pct": change_pct,
         "currency": meta.get("currency") or "KRW",
         "market_time": meta.get("regularMarketTime"),
+        "exchange": meta.get("exchangeName"),
+        "type": meta.get("instrumentType"),
     }
 
 

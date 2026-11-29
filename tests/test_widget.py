@@ -36,3 +36,25 @@ def test_example_config_loads():
     cfg = load_holdings_config()
     assert cfg["holdings"]
     assert all("symbol" in h for h in cfg["holdings"])
+
+
+def test_kr_symbol_rejects_wrong_market(monkeypatch):
+    """247540 은 코스닥: .KS 로 붙인 가짜(MUTUALFUND) 시세를 쓰면 안 된다."""
+    import asyncio
+    from modules.dashboard import widget
+
+    fake = {
+        "247540.KS": {"price": 194000.0, "prev_close": 1.0, "currency": "KRW",
+                      "exchange": "KOE", "type": "MUTUALFUND"},
+        "247540.KQ": {"price": 92000.0, "prev_close": 90000.0, "currency": "KRW",
+                      "exchange": "KOE", "type": "EQUITY"},
+    }
+
+    async def fake_fetch(client, symbol):
+        return fake[symbol]
+
+    monkeypatch.setattr(widget, "fetch_quote", fake_fetch)
+    widget._kr_market.clear()
+    q = asyncio.run(widget.fetch_quote_kr(None, "247540.KR"))
+    assert q["price"] == 92000.0
+    assert widget._kr_market["247540"] == ".KQ"
