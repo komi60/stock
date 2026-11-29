@@ -145,6 +145,11 @@ class SetupTest {
         // 구역: 국내 1 / 해외·기타 2 / 현금성 3
         val sec = act.sections(HoldingsStore.load(ctx)!!)
         assertEquals(listOf(1, 2, 3), sec.map { it.second.size })
+        // 하단 고정 '위젯에 반영' 버튼
+        val found = ArrayList<android.view.View>()
+        act.window.decorView.findViewsWithText(found, "위젯에 반영", android.view.View.FIND_VIEWS_WITH_TEXT)
+        assertEquals(1, found.size)
+        assertTrue(found[0].isEnabled)
         // 옛 데이터는 이름으로 종류 추정
         assertEquals("deposit", HoldingsStore.load(ctx)!![4].kind)
         System.getenv("STOCKMAP_SETUP_OUT")?.let { out ->

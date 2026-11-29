@@ -40,6 +40,8 @@ import java.util.Locale
 class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var status: TextView
+    private lateinit var applyButton: Button
+    @Volatile private var applying = false
     private var holdings: MutableList<Holding> = mutableListOf()
     private val stale = 30L  // 이 일수가 지난 현금성 금액은 "업데이트 필요"
 
@@ -69,10 +71,26 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(24))
         }
         val scroll = ScrollView(this).apply { addView(content); isFillViewport = true; setBackgroundColor(pageBg) }
-        setContentView(scroll)
+        applyButton = Button(this).apply {
+            text = "위젯에 반영"; textSize = 16f; isAllCaps = false; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xFF3182F6.toInt()) }
+            contentDescription = "지금 목록과 최신 시세로 위젯 다시 그리기"
+            setOnClickListener { applyToWidget(showResult = true) }
+        }
+        val bottom = LinearLayout(this).apply {
+            setPadding(dp(16), dp(8), dp(16), dp(10)); setBackgroundColor(pageBg)
+            addView(applyButton, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(pageBg)
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(bottom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        setContentView(root)
         // 안드로이드 15+ 전체화면 모드 대비: 상태바·내비게이션 바·키보드에 가리지 않도록
         if (android.os.Build.VERSION.SDK_INT >= 35) {
-            scroll.setOnApplyWindowInsetsListener { v, insets ->
+            root.setOnApplyWindowInsetsListener { v, insets ->
                 val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
                     android.view.WindowInsets.Type.displayCutout())
                 val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
@@ -80,7 +98,7 @@ class MainActivity : Activity() {
                 v.setPadding(bars.left, maxOf(0, bars.top - decorTop), bars.right, maxOf(bars.bottom, ime.bottom))
                 insets
             }
-            scroll.post { scroll.requestApplyInsets() }
+            root.post { root.requestApplyInsets() }
         }
         status = TextView(this).apply { textSize = 12f; alpha = 0.6f }
 
@@ -241,11 +259,46 @@ class MainActivity : Activity() {
             index != null && holding != null -> holdings[index] = holding
         }
         HoldingsStore.save(this, holdings, edited = true)
-        status.text = "저장했어요 (${holdings.size}개) · 위젯에 곧 반영돼요"
-        StockMapWidget.drawAll(this, message = "갱신 중…")
-        StockMapWidget.refreshNow(this)
+        status.text = "저장했어요 (${holdings.size}개)"
         render()
-        content.postDelayed({ if (!isFinishing) render() }, 4000)  // 새 시세 받으면 금액 다시 표시
+        applyToWidget(showResult = false)
+    }
+
+    /**
+     * '위젯에 반영': 백그라운드 작업 대기열(배터리 절약으로 늦어질 수 있음)을 거치지 않고
+     * 지금 목록 + 최신 시세로 바로 계산해서 위젯을 다시 그린다.
+     */
+    internal fun applyToWidget(showResult: Boolean) {
+        if (applying) return
+        applying = true
+        applyButton.isEnabled = false
+        applyButton.text = "반영 중…"
+        StockMapWidget.drawAll(this, message = "갱신 중…")
+        val list = holdings.toList()
+        val url = Prefs.pageUrl(this)
+        Thread {
+            val r = runCatching {
+                val json = Net.computePortfolioJson(url, list)
+                Portfolio.parse(json)  // 형식 확인
+                Prefs.setLastJson(this, json)
+            }
+            runOnUiThread {
+                applying = false
+                applyButton.isEnabled = true
+                applyButton.text = "위젯에 반영"
+                if (isFinishing) return@runOnUiThread
+                StockMapWidget.drawAll(this, message = if (r.isFailure) "연결 실패" else null)
+                val now = java.time.LocalTime.now().toString().substring(0, 5)
+                r.onSuccess {
+                    status.text = "위젯에 반영했어요 ($now)"
+                    if (showResult) Toast.makeText(this, "위젯에 반영했어요 ($now)", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    status.text = "반영 실패: 인터넷 연결을 확인해 주세요"
+                    Toast.makeText(this, "반영 실패: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+                render()
+            }
+        }.start()
     }
 
     private fun form(): LinearLayout = LinearLayout(this).apply {
