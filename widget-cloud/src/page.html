@@ -73,6 +73,7 @@ body.compact{padding:0}
   </div>
   <div class="meta">
     <button class="chip" id="mode" type="button">오늘 등락</button>
+    <button class="chip" id="cashx" type="button" aria-pressed="false">현금 제외</button>
     <button class="chip" id="eye" type="button" aria-label="총액 숨기기/보이기">👁</button>
     <button class="chip" id="edit" type="button">편집</button><br>
     <span id="time">&nbsp;</span>
@@ -125,6 +126,9 @@ body.compact{padding:0}
   }
   let mode = store.get("mode", "day");     // day: 오늘 등락률, total: 평단 대비 수익률
   let hideTotal = store.get("hide_total", false) || qs.get("hide") === "1";  // 총액 숨기기
+  let excludeCash = store.get("exclude_cash", false) || qs.get("nocash") === "1";  // 현금·예금 완전히 제외
+  const cashKind = h => h.k || (/예금|적금|저축/.test(h.n || "") ? "deposit" : /TDF|펀드|투자신탁|채권|채|퀄리티|증권/.test(h.n || "") ? "fund"
+    : /현금|CMA|MMF|예수금|RP/.test(h.n || "") ? "cash" : "etc");
   let data = null, timer = null;
 
   const normSymbol = raw => {
@@ -136,6 +140,9 @@ body.compact{padding:0}
   // ─── 화면 ─────────────────────────────────────────────────
   const won = v => v == null ? "—" : Math.round(v).toLocaleString("ko-KR") + "원";
   const signed = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : "") + v.toFixed(d) + "%";
+  // 현금·예금·펀드(시세 없음) 칸에는 등락률 대신 금액: 2.28억 / 6,266만 / 478원
+  const shortWon = v => Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2).replace(/\.00$/, "") + "억"
+    : Math.abs(v) >= 1e4 ? Math.round(v / 1e4).toLocaleString("ko-KR") + "만" : Math.round(v).toLocaleString("ko-KR") + "원";
   const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
   function color(pct) {
     if (pct == null) return "var(--none)";
@@ -184,7 +191,8 @@ body.compact{padding:0}
       const value = price != null && rate != null ? price * h.q * rate : 0;
       const dayPl = price != null && q.prev_close && rate != null ? (price - q.prev_close) * h.q * rate : 0;
       return {
-        name: h.n || (q && q.name) || h.s, value, dayPl, stale: !q,
+        name: h.n || (q && q.name) || h.s, value, dayPl, stale: !q, cash: normSymbol(h.s) === "KRW",
+        cashLike: normSymbol(h.s) === "KRW" && ["cash", "deposit"].includes(cashKind(h)),
         change_pct: q ? q.change_pct : null,
         return_pct: h.a && price != null ? (price - h.a) / h.a * 100 : null,
       };
@@ -192,7 +200,10 @@ body.compact{padding:0}
   }
 
   function render() {
-    const rows = rowsFromData();
+    const rows = rowsFromData().filter(r => !(excludeCash && r.cashLike));  // 현금 제외면 총액·지도에서 모두 뺌
+    $("cashx").textContent = excludeCash ? "현금 제외 중" : "현금 제외";
+    $("cashx").setAttribute("aria-pressed", String(excludeCash));
+    $("cashx").style.cssText = excludeCash ? "background:#3182f6;color:#fff" : "";
     const total = rows.reduce((s, r) => s + r.value, 0);
     const dayPl = rows.reduce((s, r) => s + r.dayPl, 0);
     const map = $("map"), W = map.clientWidth, H = map.clientHeight, gap = 4;
@@ -209,7 +220,7 @@ body.compact{padding:0}
         width: w + "px", height: h + "px", background: color(pct) });
       const fs = Math.max(10, Math.min(26, Math.sqrt(w * h) / 6.5));
       el.innerHTML = `<div class="n" style="font-size:${fs}px"></div>` +
-        (h > fs * 2.4 ? `<div class="p" style="font-size:${fs * .82}px">${signed(pct, Math.abs(pct ?? 0) < .1 ? 2 : 1)}</div>` : "") +
+        (h > fs * 2.4 ? `<div class="p" style="font-size:${fs * .82}px">${r.cash ? (hideTotal ? "••" : shortWon(r.value)) : signed(pct, Math.abs(pct ?? 0) < .1 ? 2 : 1)}</div>` : "") +
         (h > fs * 4.2 && w > 70 ? `<div class="v">${(r.value / total * 100).toFixed(1)}%</div>` : "");
       el.querySelector(".n").textContent = r.name;
       map.appendChild(el);
@@ -294,6 +305,7 @@ body.compact{padding:0}
 
   $("edit").onclick = openEditor;
   $("eye").onclick = () => { hideTotal = !hideTotal; store.set("hide_total", hideTotal); render(); };
+  $("cashx").onclick = () => { excludeCash = !excludeCash; store.set("exclude_cash", excludeCash); render(); };
   $("add").onclick = () => addRow().querySelector(".s").focus();
   $("save").onclick = () => {
     holdings = readRows();

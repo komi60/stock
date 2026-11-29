@@ -113,6 +113,7 @@ class StockMapWidget : AppWidgetProvider() {
 
             val json = Prefs.lastJson(context)
             val portfolio = json?.let { runCatching { Portfolio.parse(it) }.getOrNull() }
+                ?.forWidget(Prefs.cashMode(context), Prefs.excludeCash(context))
             val noUrl = Api.dataUrl(Prefs.pageUrl(context)) == null
             if (portfolio == null) {
                 views.setViewVisibility(R.id.placeholder, View.VISIBLE)

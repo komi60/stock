@@ -3,9 +3,15 @@ package com.komi.stockmap
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
@@ -14,99 +20,424 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 
-/** 설정 화면: 위젯에 표시할 보유 종목 편집 (휴대폰에 저장) */
+/**
+ * 설정 화면 (v2.1): 토스처럼 국내 / 해외·기타 / 현금·예금·펀드 구역별 카드 목록.
+ * 줄을 누르면 종류에 맞는 편집 창(종목: 코드·수량·평단, 현금성: 종류·이름·금액)이 뜨고, 저장하면 바로 위젯에 반영된다.
+ */
 class MainActivity : Activity() {
-    private lateinit var rows: LinearLayout
+    private lateinit var content: LinearLayout
     private lateinit var status: TextView
+    private var holdings: MutableList<Holding> = mutableListOf()
+    private val stale = 30L  // 이 일수가 지난 현금성 금액은 "업데이트 필요"
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private val num = NumberFormat.getIntegerInstance(Locale.KOREA)
+    private fun won(v: Double) = num.format(Math.round(v)) + "원"
+    private fun fmt(v: Double): String =
+        if (v == Math.floor(v) && v < 1e15) v.toLong().toString() else v.toString()
+    private fun themeColor(attr: Int): Int {
+        val tv = TypedValue(); theme.resolveAttribute(attr, tv, true)
+        return if (tv.resourceId != 0) getColor(tv.resourceId) else tv.data
+    }
+    // 토스 계열 색: 밝은/어두운 모드
+    private val night get() = (resources.configuration.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    private val pageBg get() = if (night) 0xFF101216.toInt() else 0xFFF2F4F6.toInt()
+    private val cardBg get() = if (night) 0xFF1E2025.toInt() else 0xFFFFFFFF.toInt()
+    private val ink get() = if (night) 0xFFF2F4F6.toInt() else 0xFF191F28.toInt()
+    private val up = 0xFFE5414C.toInt()
+    private val down = 0xFF2F78E6.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "보유 종목 설정"
-
-        val root = LinearLayout(this).apply {
+        title = "내 자산"
+        content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(24))
         }
-        root.addView(TextView(this).apply {
-            text = "국내는 6자리 코드(예: 005930), 미국은 티커(예: AAPL). 현금·예금·펀드는 코드에 KRW, 수량에 금액. " +
-                "이름을 비우면 자동으로 채워요. 평단은 선택. 여기서 저장하면 서버 목록 대신 이 목록을 씁니다."
-            textSize = 13f
-            alpha = 0.7f
-            setPadding(0, 0, 0, dp(10))
-        })
-        root.addView(rowView(header = true))
-        rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(rows) },
-            LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        status = TextView(this).apply { textSize = 12f; alpha = 0.7f; setPadding(0, dp(6), 0, dp(6)) }
-        root.addView(status)
-
-        // 위젯 투명도: 움직이면 바로 위젯에 반영 (네트워크 없이 다시 그림)
-        root.addView(slider("위젯 배경", 0, 100, Prefs.bgOpacity(this),
-            { v -> if (v == 0) "완전 투명" else "불투명 $v%" }) { Prefs.setBgOpacity(this, it) })
-        root.addView(slider("종목 칸", 30, 100, Prefs.tileOpacity(this),
-            { v -> if (v == 100) "불투명" else "불투명 $v%" }) { Prefs.setTileOpacity(this, it) })
-        root.addView(Switch(this).apply {
-            text = "총액 숨기기 (위젯에 금액 대신 ••••••, 등락률만 표시)"
-            textSize = 13f
-            isChecked = Prefs.hideTotal(this@MainActivity)
-            setPadding(0, dp(4), 0, dp(4))
-            setOnCheckedChangeListener { _, on ->
-                Prefs.setHideTotal(this@MainActivity, on)
-                StockMapWidget.drawAll(this@MainActivity)
+        val scroll = ScrollView(this).apply { addView(content); isFillViewport = true; setBackgroundColor(pageBg) }
+        setContentView(scroll)
+        // 안드로이드 15+ 전체화면 모드 대비: 상태바·내비게이션 바·키보드에 가리지 않도록
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            scroll.setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
+                    android.view.WindowInsets.Type.displayCutout())
+                val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+                val decorTop = IntArray(2).also { v.getLocationInWindow(it) }[1]
+                v.setPadding(bars.left, maxOf(0, bars.top - decorTop), bars.right, maxOf(bars.bottom, ime.bottom))
+                insets
             }
-        })
-
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(Button(this).apply {
-            text = "+ 종목 추가"
-            setOnClickListener { addRow(null).let { r -> (r.getChildAt(0) as EditText).requestFocus() } }
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        buttons.addView(Button(this).apply {
-            text = "저장"
-            setOnClickListener { save() }
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
-        root.addView(buttons)
-        setContentView(root)
-        // 안드로이드 15+ 전체화면 모드 대비: 상태바·내비게이션 바·키보드에 가리지 않도록 안쪽 여백
-        if (android.os.Build.VERSION.SDK_INT >= 35) root.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
-                android.view.WindowInsets.Type.displayCutout())
-            val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
-            val decorTop = IntArray(2).also { v.getLocationInWindow(it) }[1]
-            v.setPadding(dp(16) + bars.left, dp(12) + maxOf(0, bars.top - decorTop),
-                dp(16) + bars.right, dp(12) + maxOf(bars.bottom, ime.bottom))
-            insets
+            scroll.post { scroll.requestApplyInsets() }
         }
-        if (android.os.Build.VERSION.SDK_INT >= 35) root.post { root.requestApplyInsets() }
+        status = TextView(this).apply { textSize = 12f; alpha = 0.6f }
 
         StockMapWidget.schedulePeriodic(this)
         if (Api.dataUrl(Prefs.pageUrl(this)) == null) askUrl() else loadList()
     }
 
+    // ─── 목록 불러오기 ──────────────────────────────────────
+
+    private fun loadList() {
+        val local = HoldingsStore.load(this)
+        if (local != null && HoldingsStore.userEdited(this)) {
+            holdings = local.toMutableList()
+            status.text = "직접 고친 목록 · 메뉴에서 서버 목록으로 되돌릴 수 있어요"
+            render(); return
+        }
+        holdings = (local ?: emptyList()).toMutableList()
+        status.text = "서버 목록 불러오는 중…"
+        render()
+        Thread {
+            val r = runCatching { Net.fetchServerHoldings(Prefs.pageUrl(this)) }
+            runOnUiThread {
+                r.onSuccess { holdings = it.toMutableList(); status.text = "서버 목록 · 자동 갱신 중 (고치면 이 목록으로 고정)" }
+                 .onFailure { status.text = "목록을 못 불러왔어요: ${it.message}" }
+                render()
+            }
+        }.start()
+    }
+
+    /** 위젯이 마지막으로 받은 시세 (이름 → 평가금액·등락률) */
+    private fun lastValues(): Map<String, Item> =
+        Prefs.lastJson(this)?.let { runCatching { Portfolio.parse(it) }.getOrNull() }
+            ?.items?.associateBy { it.name } ?: emptyMap()
+
+    // ─── 화면 그리기 ────────────────────────────────────────
+
+    /** 테스트에서도 쓰는 구역 나누기: 국내 / 해외·기타 시세 / 현금·예금·펀드 */
+    internal fun sections(list: List<Holding>): List<Pair<String, List<Pair<Int, Holding>>>> {
+        val idx = list.withIndex().map { it.index to it.value }
+        val kr = idx.filter { !it.second.isCash && Holding.normSymbol(it.second.s).endsWith(".KR") }
+        val cash = idx.filter { it.second.isCash }
+        val other = idx.filter { it !in kr && it !in cash }
+        return listOf("국내 주식·ETF" to kr, "해외·기타 시세" to other, "현금·예금·펀드" to cash)
+    }
+
+    internal fun render() {
+        content.removeAllViews()
+        val values = lastValues()
+        val hide = Prefs.hideTotal(this)
+        fun valueOf(h: Holding): Double? = if (h.isCash) h.q else values[h.n]?.valueKrw
+
+        // 요약 카드 (+ 현금 제외 버튼)
+        val excl = Prefs.excludeCash(this)
+        val cashSum = holdings.filter { it.isCash && it.kind != "fund" }.sumOf { it.q }
+        val total = holdings.sumOf { valueOf(it) ?: 0.0 } - if (excl) cashSum else 0.0
+        content.addView(card().apply {
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(label(if (excl) "투자 자산 (현금 제외)" else "총 자산", 13f, alpha = 0.6f),
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(toggleChip(if (excl) "현금 제외 중" else "현금 제외", excl) {
+                    Prefs.setExcludeCash(this@MainActivity, !excl)
+                    StockMapWidget.drawAll(this@MainActivity); render()
+                })
+            })
+            addView(label(if (hide) "••••••원" else won(total), 24f, bold = true))
+            addView(label(when {
+                    hide -> "투자 •• · 현금·예금 ••"
+                    excl -> "현금·예금 ${TreemapRenderer.shortWon(cashSum)}은 위젯과 총액에서 빠져 있어요"
+                    else -> "투자 ${TreemapRenderer.shortWon(total - cashSum)} · 현금·예금 ${TreemapRenderer.shortWon(cashSum)}"
+                }, 13f, alpha = 0.7f).apply { setPadding(0, dp(4), 0, 0) })
+        })
+        content.addView(status.also { (it.parent as? LinearLayout)?.removeView(it); it.setPadding(dp(4), dp(6), 0, dp(4)) })
+
+        for ((title, rows) in sections(holdings)) {
+            if (rows.isEmpty()) continue
+            val sum = rows.sumOf { valueOf(it.second) ?: 0.0 }
+            content.addView(sectionHeader(title, if (hide) "" else TreemapRenderer.shortWon(sum)))
+            val box = card().apply { setPadding(0, dp(4), 0, dp(4)) }
+            rows.forEachIndexed { n, (i, h) ->
+                if (n > 0) box.addView(divider())
+                box.addView(if (h.isCash) cashRow(i, h, hide) else stockRow(i, h, values[h.n], hide))
+            }
+            content.addView(box)
+        }
+
+        // 추가 버튼
+        content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, dp(6))
+            addView(pill("+ 종목 추가") { editStock(null) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(pill("+ 현금·예금 추가") { editCash(null) },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+        })
+
+        // 표시 설정
+        content.addView(sectionHeader("위젯 표시", ""))
+        content.addView(card().apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            addView(label("현금·예금", 13f, bold = true))
+            addView(RadioGroup(this@MainActivity).apply {
+                orientation = RadioGroup.HORIZONTAL
+                val opts = listOf(Portfolio.CASH_EACH to "따로", Portfolio.CASH_GROUP to "한 칸으로", Portfolio.CASH_SEPARATE to "지도에서 빼기")
+                for ((v, t) in opts) addView(RadioButton(this@MainActivity).apply {
+                    id = 1000 + v; text = t; textSize = 13f; isChecked = Prefs.cashMode(this@MainActivity) == v
+                })
+                setOnCheckedChangeListener { _, id ->
+                    Prefs.setCashMode(this@MainActivity, id - 1000); StockMapWidget.drawAll(this@MainActivity)
+                }
+            })
+            addView(label("펀드는 투자자산이라 항상 따로 표시돼요. '지도에서 빼기'는 총액엔 포함하고 위쪽에 현금 금액만, " +
+                "맨 위 '현금 제외' 버튼은 총액에서도 완전히 뺍니다.",
+                11.5f, alpha = 0.55f).apply { setPadding(0, 0, 0, dp(8)) })
+            addView(slider("위젯 배경", 0, 100, Prefs.bgOpacity(this@MainActivity),
+                { v -> if (v == 0) "완전 투명" else "불투명 $v%" }) { Prefs.setBgOpacity(this@MainActivity, it) })
+            addView(slider("종목 칸", 30, 100, Prefs.tileOpacity(this@MainActivity),
+                { v -> if (v == 100) "불투명" else "불투명 $v%" }) { Prefs.setTileOpacity(this@MainActivity, it) })
+            addView(Switch(this@MainActivity).apply {
+                text = "총액 숨기기 (금액 대신 ••••••)"
+                textSize = 13f
+                isChecked = Prefs.hideTotal(this@MainActivity)
+                setPadding(0, dp(6), 0, dp(2))
+                setOnCheckedChangeListener { _, on ->
+                    Prefs.setHideTotal(this@MainActivity, on); StockMapWidget.drawAll(this@MainActivity); render()
+                }
+            })
+        })
+    }
+
+    private fun stockRow(index: Int, h: Holding, v: Item?, hide: Boolean) = row(
+        title = h.n.ifBlank { h.s },
+        sub = "${h.s} · ${fmt(h.q)}${if (h.s == "GC=F") "온스" else "주"}",
+        right = if (v == null) "—" else if (hide) "••" else won(v.valueKrw),
+        right2 = v?.changePct?.let { (if (it > 0) "+" else "") + String.format(Locale.US, "%.2f%%", it) } ?: "",
+        right2Color = v?.changePct?.let { if (it > 0) up else if (it < 0) down else null },
+    ) { editStock(index) }
+
+    private fun cashRow(index: Int, h: Holding, hide: Boolean): View {
+        val days = h.d?.let { runCatching { ChronoUnit.DAYS.between(LocalDate.parse(it), LocalDate.now()) }.getOrNull() }
+        val when_ = when { days == null -> "기준일 없음"; days == 0L -> "오늘 기준"; else -> "${days}일 전 기준" }
+        val old = days == null || days > stale
+        return row(
+            title = h.n.ifBlank { Holding.kindLabel(h.kind) },
+            sub = "${Holding.kindLabel(h.kind)} · $when_",
+            right = if (hide) "••" else won(h.q),
+            right2 = if (old) "업데이트 필요" else "",
+            right2Color = if (old) 0xFFE08A00.toInt() else null,
+        ) { editCash(index) }
+    }
+
+    // ─── 편집 창 ────────────────────────────────────────────
+
+    /** 목록 변경을 저장하고 위젯에 반영 (index=null 이면 추가, holding=null 이면 삭제) */
+    internal fun applyEdit(index: Int?, holding: Holding?) {
+        when {
+            index == null && holding != null -> holdings.add(holding)
+            index != null && holding == null -> holdings.removeAt(index)
+            index != null && holding != null -> holdings[index] = holding
+        }
+        HoldingsStore.save(this, holdings, edited = true)
+        status.text = "저장했어요 (${holdings.size}개) · 위젯에 곧 반영돼요"
+        StockMapWidget.drawAll(this, message = "갱신 중…")
+        StockMapWidget.refreshNow(this)
+        render()
+        content.postDelayed({ if (!isFinishing) render() }, 4000)  // 새 시세 받으면 금액 다시 표시
+    }
+
+    private fun form(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0)
+    }
+
+    private fun field(parent: LinearLayout, title: String, value: String, hint: String, numeric: Boolean,
+                      caps: Boolean = false): EditText {
+        parent.addView(label(title, 12f, alpha = 0.6f).apply { setPadding(0, dp(10), 0, 0) })
+        return EditText(this).apply {
+            setText(value); this.hint = hint; textSize = 16f; setSingleLine()
+            inputType = when {
+                numeric -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                caps -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                else -> InputType.TYPE_CLASS_TEXT
+            }
+            parent.addView(this)
+        }
+    }
+
+    internal fun editStock(index: Int?) {
+        val h = index?.let { holdings[it] }
+        val f = form()
+        val code = field(f, "종목 코드", h?.s ?: "", "국내 6자리 (005930) · 미국 티커 (AAPL)", false, caps = true)
+        val name = field(f, "이름 (비우면 자동)", h?.n ?: "", "삼성전자", false)
+        val qty = field(f, "수량", h?.q?.let(::fmt) ?: "", "0", true)
+        val avg = field(f, "평균 단가 (선택)", h?.a?.let(::fmt) ?: "", "국내는 원, 해외는 달러", true)
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(if (h == null) "종목 추가" else "종목 편집")
+            .setView(ScrollView(this).apply { addView(f) })
+            .setPositiveButton("저장", null)
+            .setNegativeButton("취소", null)
+            .apply { if (index != null) setNeutralButton("삭제") { _, _ -> confirmDelete(index) } }
+            .show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val c = code.text.toString().trim().uppercase()
+            val q = qty.text.toString().replace(",", "").toDoubleOrNull()
+            when {
+                c.isEmpty() || !c.matches(Regex("[A-Z0-9.\\-=^]{1,20}")) || c == "KRW" -> code.error = "코드를 확인해 주세요"
+                q == null || q <= 0 -> qty.error = "수량을 넣어 주세요"
+                else -> {
+                    applyEdit(index, Holding(c, name.text.toString().trim(), q,
+                        avg.text.toString().replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }))
+                    dlg.dismiss()
+                }
+            }
+        }
+    }
+
+    internal fun editCash(index: Int?) {
+        val h = index?.let { holdings[it] }
+        val f = form()
+        f.addView(label("종류", 12f, alpha = 0.6f).apply { setPadding(0, dp(10), 0, dp(2)) })
+        val kinds = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        Holding.KINDS.forEachIndexed { i, (k, t) ->
+            kinds.addView(RadioButton(this).apply { id = 2000 + i; text = t; textSize = 13f; tag = k
+                isChecked = (h?.kind ?: "cash") == k })
+        }
+        f.addView(kinds)
+        val name = field(f, "이름", h?.n ?: "", "예: NH 현금성자산, 고려저축은행 정기예금", false)
+        val amount = field(f, "금액 (원)", h?.q?.let { num.format(Math.round(it)) } ?: "", "0", false)
+        amount.inputType = InputType.TYPE_CLASS_NUMBER
+        amount.addTextChangedListener(commaWatcher(amount))
+        val hint = label("", 12f, alpha = 0.6f)
+        f.addView(hint)
+        amount.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val v = s.toString().replace(",", "").toDoubleOrNull()
+                hint.text = if (v == null) "" else "= ${TreemapRenderer.shortWon(v)} · 저장하면 기준일이 오늘로 바뀌어요"
+            }
+        })
+        amount.setText(amount.text.toString())  // 안내 문구 채우기
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(if (h == null) "현금·예금 추가" else "현금·예금 편집")
+            .setView(ScrollView(this).apply { addView(f) })
+            .setPositiveButton("저장", null)
+            .setNegativeButton("취소", null)
+            .apply { if (index != null) setNeutralButton("삭제") { _, _ -> confirmDelete(index) } }
+            .show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val v = amount.text.toString().replace(",", "").toDoubleOrNull()
+            val k = kinds.findViewById<RadioButton>(kinds.checkedRadioButtonId)?.tag as? String ?: "cash"
+            if (v == null || v < 0) { amount.error = "금액을 넣어 주세요"; return@setOnClickListener }
+            applyEdit(index, Holding("KRW", name.text.toString().trim().ifBlank { Holding.kindLabel(k) }, v, null,
+                k = k, d = LocalDate.now().toString()))
+            dlg.dismiss()
+        }
+    }
+
+    private fun confirmDelete(index: Int) {
+        val h = holdings[index]
+        AlertDialog.Builder(this).setMessage("'${h.n.ifBlank { h.s }}' 을(를) 지울까요?")
+            .setPositiveButton("삭제") { _, _ -> applyEdit(index, null) }
+            .setNegativeButton("취소", null).show()
+    }
+
+    /** 금액 입력 중 천 단위 쉼표 자동 */
+    private fun commaWatcher(e: EditText) = object : TextWatcher {
+        private var busy = false
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun afterTextChanged(s: Editable?) {
+            if (busy) return
+            val digits = s.toString().filter { it.isDigit() }.trimStart('0')
+            val out = if (digits.isEmpty()) "" else num.format(digits.toBigInteger())
+            if (out != s.toString()) { busy = true; e.setText(out); e.setSelection(out.length); busy = false }
+        }
+    }
+
+    // ─── 작은 화면 조각들 ───────────────────────────────────
+
+    private fun label(t: String, size: Float, bold: Boolean = false, alpha: Float = 1f) = TextView(this).apply {
+        text = t; textSize = size; this.alpha = alpha; setTextColor(ink); if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(cardBg)
+        }
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) }
+    }
+
+    private fun sectionHeader(title: String, right: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(dp(4), dp(18), dp(4), dp(0))
+        addView(label(title, 15f, bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(label(right, 13f, alpha = 0.6f))
+    }
+
+    private fun divider() = View(this).apply {
+        setBackgroundColor(0x1F888888)
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, 1).apply { marginStart = dp(16); marginEnd = dp(16) }
+    }
+
+    private fun row(title: String, sub: String, right: String, right2: String, right2Color: Int?,
+                    onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        val tv = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+        setBackgroundResource(tv.resourceId)
+        isClickable = true
+        setOnClickListener { onClick() }
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label(title, 15.5f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            addView(label(sub, 12.5f, alpha = 0.55f).apply { maxLines = 1 })
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+            addView(label(right, 15f).apply { gravity = Gravity.END })
+            if (right2.isNotEmpty()) addView(label(right2, 12.5f).apply {
+                gravity = Gravity.END; right2Color?.let { setTextColor(it) } ?: run { alpha = 0.55f }
+            })
+        })
+    }
+
+    private fun toggleChip(text: String, on: Boolean, onClick: () -> Unit) = TextView(this).apply {
+        this.text = text; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        setTextColor(if (on) Color.WHITE else 0xFF3182F6.toInt())
+        background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat(); setColor(if (on) 0xFF3182F6.toInt() else 0x1A3182F6)
+        }
+        isClickable = true
+        contentDescription = "현금·예금 제외 ${if (on) "켜짐" else "꺼짐"}"
+        setOnClickListener { onClick() }
+    }
+
+    private fun pill(text: String, onClick: () -> Unit) = Button(this).apply {
+        this.text = text; textSize = 14f; isAllCaps = false
+        background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat(); setColor(0x1A3182F6)
+        }
+        setTextColor(0xFF3182F6.toInt())
+        setOnClickListener { onClick() }
+    }
+
     private fun slider(label: String, min: Int, max: Int, value: Int,
                        describe: (Int) -> String, onChange: (Int) -> Unit): LinearLayout {
         val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(2), 0, dp(2))
         }
-        val name = TextView(this).apply { text = label; textSize = 13f }
         val valueText = TextView(this).apply { textSize = 12f; alpha = 0.7f; text = describe(value); gravity = Gravity.END }
         val bar = SeekBar(this).apply {
-            this.max = max - min
-            progress = value - min
-            contentDescription = "$label 투명도"
+            this.max = max - min; progress = value - min; contentDescription = "$label 투명도"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
                     valueText.text = describe(p + min)
@@ -116,110 +447,17 @@ class MainActivity : Activity() {
                 override fun onStopTrackingTouch(sb: SeekBar) {}
             })
         }
-        row.addView(name, LinearLayout.LayoutParams(dp(72), WRAP_CONTENT))
+        row.addView(TextView(this).apply { text = label; textSize = 13f }, LinearLayout.LayoutParams(dp(68), WRAP_CONTENT))
         row.addView(bar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         row.addView(valueText, LinearLayout.LayoutParams(dp(84), WRAP_CONTENT))
         return row
-    }
-
-    // ─── 목록 ───────────────────────────────────────────────
-
-    private fun loadList() {
-        val local = HoldingsStore.load(this)
-        if (local != null && HoldingsStore.userEdited(this)) {
-            show(local); status.text = "직접 저장한 목록 (${local.size}종목) · 메뉴에서 서버 목록으로 되돌릴 수 있어요"; return
-        }
-        status.text = "서버에서 목록 불러오는 중…"
-        Thread {
-            val r = runCatching { Net.fetchServerHoldings(Prefs.pageUrl(this)) }
-            runOnUiThread {
-                r.onSuccess { show(it); status.text = "서버 목록 (${it.size}종목) · 자동 갱신 중. 고쳐서 저장하면 이 목록으로 고정" }
-                 .onFailure { show(emptyList()); status.text = "목록을 못 불러왔어요: ${it.message}" }
-            }
-        }.start()
-    }
-
-    private fun show(list: List<Holding>) {
-        rows.removeAllViews()
-        if (list.isEmpty()) addRow(null) else list.forEach { addRow(it) }
-    }
-
-    private fun field(hint: String, numeric: Boolean, weight: Float) = EditText(this).apply {
-        this.hint = hint
-        textSize = 14f
-        setSingleLine()
-        inputType = if (numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-        layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, weight)
-    }
-
-    private fun rowView(header: Boolean = false): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        if (header) {
-            listOf("코드" to 1.1f, "이름" to 1.4f, "수량" to 0.9f, "평단" to 1f).forEach { (t, w) ->
-                addView(TextView(context).apply { text = t; textSize = 12f; alpha = 0.6f },
-                    LinearLayout.LayoutParams(0, WRAP_CONTENT, w))
-            }
-            addView(View(context), LinearLayout.LayoutParams(dp(40), 1))
-        }
-    }
-
-    private fun addRow(h: Holding?): LinearLayout {
-        val row = rowView()
-        row.addView(field("005930", false, 1.1f).apply { setText(h?.s ?: "") })
-        row.addView(field("자동", false, 1.4f).apply {
-            inputType = InputType.TYPE_CLASS_TEXT; setText(h?.n ?: "")
-        })
-        row.addView(field("0", true, 0.9f).apply { setText(h?.q?.let(::fmt) ?: "") })
-        row.addView(field("선택", true, 1f).apply { setText(h?.a?.let(::fmt) ?: "") })
-        row.addView(ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_delete)
-            background = null
-            contentDescription = "삭제"
-            setOnClickListener { rows.removeView(row) }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        rows.addView(row)
-        return row
-    }
-
-    private fun fmt(v: Double): String =
-        if (v == Math.floor(v) && v < 1e15) v.toLong().toString() else v.toString()
-
-    private fun readRows(): Pair<List<Holding>, List<String>> {
-        val list = mutableListOf<Holding>()
-        val problems = mutableListOf<String>()
-        for (i in 0 until rows.childCount) {
-            val r = rows.getChildAt(i) as LinearLayout
-            val code = (r.getChildAt(0) as EditText).text.toString().trim().uppercase()
-            val name = (r.getChildAt(1) as EditText).text.toString().trim()
-            val qty = (r.getChildAt(2) as EditText).text.toString().replace(",", "").toDoubleOrNull()
-            val avg = (r.getChildAt(3) as EditText).text.toString().replace(",", "").toDoubleOrNull()
-            if (code.isEmpty() && qty == null) continue  // 빈 줄
-            if (code.isEmpty() || !code.matches(Regex("[A-Z0-9.\\-=^]{1,20}"))) { problems += "${i + 1}번째 줄 코드"; continue }
-            if (qty == null || qty <= 0) { problems += "${i + 1}번째 줄 수량"; continue }
-            list += Holding(code, name, qty, avg?.takeIf { it > 0 })
-        }
-        return list to problems
-    }
-
-    private fun save() {
-        val (list, problems) = readRows()
-        if (problems.isNotEmpty()) {
-            Toast.makeText(this, "확인해 주세요: " + problems.joinToString(", "), Toast.LENGTH_LONG).show()
-            return
-        }
-        HoldingsStore.save(this, list, edited = true)
-        StockMapWidget.drawAll(this, message = "갱신 중…")
-        StockMapWidget.refreshNow(this)
-        status.text = "저장했어요 (${list.size}종목). 위젯에 곧 반영됩니다."
-        Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
     }
 
     // ─── 새 버전 알림 ───────────────────────────────────────
 
     override fun onResume() {
         super.onResume()
+        if (::content.isInitialized && holdings.isNotEmpty()) render()
         Thread {
             val name = runCatching { Updater.check(this) }.getOrNull() ?: return@Thread
             runOnUiThread { if (!isFinishing) showUpdateDialog(name) }
@@ -255,6 +493,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("바꾸기") { _, _ ->
                     HoldingsStore.resetToServer(this)
                     loadList()
+                    StockMapWidget.refreshNow(this)
                 }
                 .setNegativeButton("취소", null).show()
             3 -> askUrl()

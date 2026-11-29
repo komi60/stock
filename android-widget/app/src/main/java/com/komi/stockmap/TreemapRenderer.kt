@@ -93,6 +93,16 @@ object TreemapRenderer {
 
     private fun won(v: Double): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(v)) + "원"
 
+    /** 2.28억 / 6,266만 / 27만 / 478원 */
+    fun shortWon(v: Double): String {
+        val a = abs(v)
+        return when {
+            a >= 1e8 -> String.format(Locale.US, if (a >= 1e10) "%.0f억" else "%.2f억", v / 1e8).replace(".00억", "억")
+            a >= 1e4 -> NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(v / 1e4)) + "만"
+            else -> NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(v)) + "원"
+        }
+    }
+
     /** bgOpacity: 배경 0~100(0=완전 투명), tileOpacity: 종목 칸 30~100 */
     fun render(p: Portfolio?, widthPx: Int, heightPx: Int, density: Float, message: String? = null,
                bgOpacity: Int = 25, tileOpacity: Int = 85,
@@ -136,6 +146,11 @@ object TreemapRenderer {
         val plLabel = if (hideTotal) "오늘 ${signed(p.dayPlPct, 2)}"
             else "${if (p.dayPlKrw > 0) "+" else ""}${won(p.dayPlKrw)} (${signed(p.dayPlPct, 2)})"
         c.drawText(plLabel, pad + totalW + 10 * dp, pad + 15 * dp, pl)
+        if (p.separateCashKrw > 0) {  // 현금을 지도에서 뺀 경우 머리줄에 따로
+            val cashP = Paint(text).apply { textSize = 10.5f * dp; typeface = Typeface.DEFAULT; color = 0xFFD0D5DB.toInt() }
+            val x = pad + totalW + 10 * dp + pl.measureText(plLabel) + 10 * dp
+            c.drawText("현금 " + (if (hideTotal) "••" else shortWon(p.separateCashKrw)), x, pad + 14 * dp, cashP)
+        }
         val time = Paint(text).apply { textSize = 10 * dp; color = 0xFFD0D5DB.toInt(); typeface = Typeface.DEFAULT; textAlign = Paint.Align.RIGHT }
         val t = SimpleDateFormat("HH:mm", Locale.KOREA).format(Date(p.updatedAt * 1000))
         c.drawText(message ?: t, widthPx - pad - 34 * dp, pad + 14 * dp, time)
@@ -184,8 +199,10 @@ object TreemapRenderer {
             for (line in lines) { c.drawText(line, rf.centerX(), y, name); y += lineH }
             if (showPct) {
                 pct.textSize = fs * 0.8f
-                c.drawText(signed(r.item.changePct, if (abs(r.item.changePct ?: 0.0) < 0.1) 2 else 1),
-                    rf.centerX(), y - lineH + fs * 1.05f, pct)
+                // 시세 없는 자산(현금·예금·펀드)은 등락률 대신 금액 (총액 숨기기면 가림)
+                val second = if (r.item.kind != null) (if (hideTotal) "••" else shortWon(r.item.valueKrw))
+                    else signed(r.item.changePct, if (abs(r.item.changePct ?: 0.0) < 0.1) 2 else 1)
+                c.drawText(second, rf.centerX(), y - lineH + fs * 1.05f, pct)
             }
         }
         return bmp

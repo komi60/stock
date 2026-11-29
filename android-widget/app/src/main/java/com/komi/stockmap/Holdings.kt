@@ -7,19 +7,42 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** 보유 종목 1줄. s=코드(국내 6자리/미국 티커), n=표시 이름, q=수량, a=평단(선택) */
-data class Holding(val s: String, val n: String, val q: Double, val a: Double?) {
+/**
+ * 보유 자산 1줄.
+ * - 시세 있는 종목: s=코드(국내 6자리/미국 티커), n=이름, q=수량, a=평단(선택)
+ * - 현금성(시세 없음): s="KRW", n=이름, q=원화 금액, k=종류(cash/deposit/fund/etc), d=기준일(yyyy-MM-dd)
+ */
+data class Holding(val s: String, val n: String, val q: Double, val a: Double?,
+                   val k: String? = null, val d: String? = null) {
+    val isCash: Boolean get() = s == "KRW"
+    /** 현금성 종류 (s=KRW 인데 k 가 없으면 이름으로 추정) */
+    val kind: String? get() = if (!isCash) null else k ?: guessKind(n)
+
     fun toJson(): JSONObject = JSONObject().put("s", s).put("q", q).apply {
         if (n.isNotBlank()) put("n", n)
         if (a != null) put("a", a)
+        if (k != null) put("k", k)
+        if (d != null) put("d", d)
     }
 
     companion object {
+        val KINDS = listOf("cash" to "현금", "deposit" to "예금·적금", "fund" to "펀드", "etc" to "기타")
+        fun kindLabel(k: String?) = KINDS.firstOrNull { it.first == k }?.second ?: "기타"
+
+        fun guessKind(name: String): String = when {
+            Regex("예금|적금|저축").containsMatchIn(name) -> "deposit"
+            Regex("TDF|펀드|투자신탁|채권|채|퀄리티|증권").containsMatchIn(name) -> "fund"
+            Regex("현금|CMA|MMF|예수금|RP").containsMatchIn(name) -> "cash"
+            else -> "etc"
+        }
+
         fun fromJson(o: JSONObject) = Holding(
             s = o.optString("s").trim().uppercase(),
             n = o.optString("n", ""),
             q = o.optDouble("q", 0.0),
             a = if (o.has("a") && !o.isNull("a")) o.optDouble("a") else null,
+            k = o.optString("k", "").ifBlank { null },
+            d = o.optString("d", "").ifBlank { null },
         )
 
         /** 국내 코드(6자리 숫자, 또는 0101N0 같은 신규 영숫자 코드)는 시장(.KS/.KQ)을 서버가 판별하도록 .KR 로 */
@@ -110,6 +133,7 @@ object Net {
             val pl = if (price != null && prev != null && rate != null) (price - prev) * h.q * rate else 0.0
             total += value; dayPl += pl
             JSONObject()
+                .put("kind", h.kind ?: JSONObject.NULL)
                 .put("name", h.n.ifBlank { q?.optString("name") ?: h.s })
                 .put("value_krw", value)
                 .put("change_pct", q?.takeUnless { it.isNull("change_pct") }?.optDouble("change_pct") ?: JSONObject.NULL)

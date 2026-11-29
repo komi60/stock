@@ -58,7 +58,7 @@ class WidgetTest {
             ?: """{"items":[{"name":"삼성전자","value_krw":9e7,"change_pct":4.5},{"name":"엔비디아","value_krw":2e7,"change_pct":-0.8}],
                  "total_krw":1.1e8,"day_pl_krw":3e6,"day_pl_pct":2.8,"updated_at":1795938793}"""
         val p = Portfolio.parse(json)
-        val bmp = TreemapRenderer.render(p, 1000, 760, 2.75f, bgOpacity = 25, tileOpacity = 85,
+        val bmp = TreemapRenderer.render(p.withCashMode(Portfolio.CASH_GROUP), 1000, 760, 2.75f, bgOpacity = 25, tileOpacity = 85,
             outerRadiusPx = 28 * 2.75f, innerRadiusPx = 20 * 2.75f)
         assertEquals(1000, bmp.width)
         // 완전 투명 배경이면 모서리 픽셀이 투명해야 함
@@ -127,32 +127,80 @@ class SetupTest {
     }
 
     @Test
-    fun setupScreenShowsSavedHoldingsAndSaves() {
+    @org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun setupScreenGroupsAndEdits() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
         Prefs.setPageUrl(ctx, "https://example.invalid/p/testtoken123456")
-        HoldingsStore.save(ctx, listOf(Holding("005930", "삼성전자", 523.0, null), Holding("NVDA", "엔비디아", 80.0, 120.5)), edited = true)
+        System.getenv("STOCKMAP_SAMPLE_JSON")?.let { File(it) }?.takeIf { it.exists() }?.let { Prefs.setLastJson(ctx, it.readText()) }
+        HoldingsStore.save(ctx, listOf(
+            Holding("005930", "삼성전자", 10.0, 70000.0),
+            Holding("NVDA", "엔비디아", 2.0, 100.0),
+            Holding("GC=F", "금", 1.0, null),
+            Holding("KRW", "증권사 현금", 5000000.0, null, k = "cash", d = java.time.LocalDate.now().toString()),
+            Holding("KRW", "저축은행 정기예금", 3000000.0, null),  // 종류·기준일 없는 옛 데이터
+            Holding("KRW", "TDF2050 펀드", 1000000.0, null, k = "fund", d = "2026-01-01"),
+        ), edited = true)
         val act = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val root = act.window.decorView
-        root.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
-            android.view.View.MeasureSpec.makeMeasureSpec(1500, android.view.View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, 1080, 1500)
+        // 구역: 국내 1 / 해외·기타 2 / 현금성 3
+        val sec = act.sections(HoldingsStore.load(ctx)!!)
+        assertEquals(listOf(1, 2, 3), sec.map { it.second.size })
+        // 옛 데이터는 이름으로 종류 추정
+        assertEquals("deposit", HoldingsStore.load(ctx)!![4].kind)
         System.getenv("STOCKMAP_SETUP_OUT")?.let { out ->
-            val bmp = Bitmap.createBitmap(1080, 1500, Bitmap.Config.ARGB_8888)
+            val root = act.window.decorView
+            val w = root.width.takeIf { it > 0 } ?: 1233; val h = root.height.takeIf { it > 0 } ?: 2673
+            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, w, h)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             root.draw(android.graphics.Canvas(bmp))
             File(out).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
-        // 수량 바꿔서 저장 → 휴대폰 저장소에 반영
-        val content = act.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup
-        val scroll = (0 until content.childCount).map { content.getChildAt(it) }.first { it is android.widget.ScrollView } as android.widget.ScrollView
-        val rows = scroll.getChildAt(0) as android.view.ViewGroup
-        assertEquals(2, rows.childCount)
-        ((rows.getChildAt(0) as android.view.ViewGroup).getChildAt(2) as android.widget.EditText).setText("600")
-        val buttons = content.getChildAt(content.childCount - 1) as android.view.ViewGroup
-        (buttons.getChildAt(1) as android.widget.Button).performClick()
-        val saved = HoldingsStore.load(ctx)!!
-        assertEquals(600.0, saved[0].q, 0.0)
-        assertEquals(120.5, saved[1].a!!, 0.0)
+        // 현금성 편집 창 모습 저장
+        System.getenv("STOCKMAP_CASHDLG_OUT")?.let { out ->
+            act.editCash(4)
+            val dlg = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            val v = dlg.window!!.decorView
+            v.measure(android.view.View.MeasureSpec.makeMeasureSpec(1100, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+            val bmp = Bitmap.createBitmap(v.measuredWidth, v.measuredHeight, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(0xFF888888.toInt())
+            v.draw(android.graphics.Canvas(bmp))
+            File(out).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            dlg.dismiss()
+        }
+        // 현금 금액 수정 → 저장, 기준일 오늘
+        act.applyEdit(3, Holding("KRW", "증권사 현금", 4000000.0, null, k = "cash", d = java.time.LocalDate.now().toString()))
+        assertEquals(4000000.0, HoldingsStore.load(ctx)!![3].q, 0.0)
+        // 삭제
+        act.applyEdit(5, null)
+        assertEquals(5, HoldingsStore.load(ctx)!!.size)
+        // 추가
+        act.applyEdit(null, Holding("KRW", "비상금", 1000000.0, null, k = "cash", d = "2026-11-29"))
+        assertEquals("비상금", HoldingsStore.load(ctx)!!.last().n)
+    }
+
+    @Test
+    fun cashModesAndShortWon() {
+        val p = Portfolio(listOf(Item("삼성전자", 9e7, 1.0), Item("NH", 2e8, null, "cash"),
+            Item("예금", 6e7, null, "deposit"), Item("TDF", 3e6, null, "fund")), 3.53e8, 0.0, 0.0, 0)
+        val g = p.withCashMode(Portfolio.CASH_GROUP)
+        assertEquals(listOf("현금·예금", "삼성전자", "TDF"), g.items.map { it.name })
+        assertEquals(2.6e8, g.items[0].valueKrw, 0.0)
+        val s = p.withCashMode(Portfolio.CASH_SEPARATE)
+        assertEquals(listOf("삼성전자", "TDF"), s.items.map { it.name })
+        assertEquals(2.6e8, s.separateCashKrw, 0.0)
+        assertEquals(3.53e8, s.totalKrw, 0.0)  // 총액엔 포함
+        // 현금 제외: 총액에서도 빠지고 펀드는 남음
+        val x = p.forWidget(Portfolio.CASH_GROUP, excludeCash = true)
+        assertEquals(listOf("삼성전자", "TDF"), x.items.map { it.name })
+        assertEquals(9.3e7, x.totalKrw, 0.0)
+        assertEquals(0.0, x.separateCashKrw, 0.0)
+        assertEquals("2.28억", TreemapRenderer.shortWon(228000000.0))
+        assertEquals("6,266만", TreemapRenderer.shortWon(62660000.0))
+        assertEquals("478원", TreemapRenderer.shortWon(478.0))
     }
 }
 

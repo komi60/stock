@@ -84,6 +84,11 @@ const normSymbol = raw => {
   return /^\d[0-9A-Z]{4}\d$/.test(s) && /\d{2}/.test(s) ? s + ".KR" : s;
 };
 
+// 현금성 자산 종류 추정 (k 가 없을 때)
+const guessKind = n => /예금|적금|저축/.test(n) ? "deposit"
+  : /TDF|펀드|투자신탁|채권|채|퀄리티|증권/.test(n) ? "fund"
+  : /현금|CMA|MMF|예수금|RP/.test(n) ? "cash" : "etc";
+
 // 위젯 앱용: 보유 종목 + 시세를 합쳐 원화 평가금액/등락까지 계산해서 돌려준다
 async function portfolio(holdings, ctx) {
   const symbols = [...new Set(holdings.map(h => normSymbol(h.s)))].filter(s => SYMBOL_RE.test(s));
@@ -94,6 +99,7 @@ async function portfolio(holdings, ctx) {
     const ok = q && q.price != null && rate != null;
     return {
       name: h.n || (q && q.name) || h.s,
+      kind: h.s === "KRW" ? (h.k || guessKind(h.n || "")) : null,  // 시세 없는 자산 종류
       value_krw: ok ? q.price * h.q * rate : 0,
       day_pl_krw: ok && q.prev_close ? (q.price - q.prev_close) * h.q * rate : 0,
       change_pct: q ? q.change_pct : null,
