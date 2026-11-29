@@ -327,8 +327,11 @@ header{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;p
 
   function render() {
     if (!data) return;
-    document.getElementById("notice").textContent = data.is_example
-      ? "예시 종목입니다. config/holdings.yaml 에 내 종목을 넣으세요." : "";
+    const label = { kis: "한국투자", toss: "토스" };
+    const errs = Object.entries(data.sources || {}).filter(([, v]) => !v.ok)
+      .map(([k, v]) => `${label[k] || k} 연결 실패: ${v.error}`);
+    document.getElementById("notice").textContent = errs.length ? errs.join(" · ")
+      : data.is_example ? "예시 종목입니다. config/holdings.yaml 에 내 종목을 넣으세요." : "";
     const map = document.getElementById("map");
     const W = map.clientWidth, H = map.clientHeight;
     const gap = 4;

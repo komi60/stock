@@ -1,4 +1,5 @@
 # 보유 종목 위젯 설정 (예시)
+# sources 에 kis/toss 를 넣으면 아래 holdings 는 쓰지 않아도 됩니다.
 #
 # 이 파일을 config/holdings.yaml 로 복사한 뒤 실제 보유 종목으로 바꾸세요.
 #   cp config/holdings.example.yaml config/holdings.yaml
@@ -15,6 +16,13 @@
 # 사각형 크기 = 평가금액(원화 환산), 색 = 오늘 등락률 (빨강 상승 / 파랑 하락)
 
 refresh_seconds: 30
+
+# 보유 종목을 어디서 가져올지 (여러 개 쓰면 합산)
+#   kis    : 한국투자증권 계좌에서 자동 (국내+해외). /setup 에서 KIS 키 입력
+#   toss   : 토스증권 계좌에서 자동 (국내+미국). config/.env 에 TOSS_CLIENT_ID/SECRET
+#   manual : 아래 holdings 목록
+# 예) sources: [kis, toss]
+sources: [manual]
 
 holdings:
   - { symbol: "005930.KS", name: "삼성전자",   qty: 100, avg_price: 150000 }

@@ -85,7 +85,11 @@ python main.py
 
 내 보유 종목만 트리맵(사각형 크기 = 평가금액, 색 = 오늘 등락률)으로 보여주는 휴대폰용 페이지. 30초마다 자동 갱신.
 
-1. `cp config/holdings.example.yaml config/holdings.yaml` 후 내 종목·수량·평단 입력 (커밋되지 않음)
+1. `cp config/holdings.example.yaml config/holdings.yaml` 후 `sources` 선택 (커밋되지 않음)
+   - `kis`: 한국투자증권 계좌에서 자동 조회 (국내+해외) — `/setup` 에서 KIS 키 입력
+   - `toss`: 토스증권 계좌에서 자동 조회 (국내+미국) — 토스증권 PC(WTS) > 설정 > Open API 에서 키 발급 후 `config/.env` 에 `TOSS_CLIENT_ID`/`TOSS_CLIENT_SECRET`, PC 공인 IP를 허용 IP에 등록
+   - `manual`: yaml 에 종목·수량·평단 직접 입력
+   - 여러 개 지정 시 같은 종목은 합산 (예: `sources: [kis, toss]`)
 2. `python run_dashboard.py --lan` (또는 `python main.py`)
 3. 휴대폰(같은 Wi-Fi)에서 `http://<PC_IP>:8080/widget` → 브라우저 메뉴 "홈 화면에 추가"
 

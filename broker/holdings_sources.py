@@ -148,7 +148,8 @@ class KISHoldingsSource(CachedSource):
     def __init__(self) -> None:
         super().__init__()
         from broker.kis_api import KISClient
-        from core.config import KISConfig
+        from core.config import KISConfig, _load_vault_to_env
+        _load_vault_to_env()  # /setup 에서 저장한 암호화 키 → 환경변수
         self.config = KISConfig()
         self.client = KISClient(self.config)
         self._connected = False
@@ -200,10 +201,102 @@ class KISHoldingsSource(CachedSource):
         return merge_holdings(items)
 
 
+# ─── 토스증권 ─────────────────────────────────────────────────
+# 문서: https://developers.tossinvest.com (llms.txt → openapi-docs)
+# - 인증: OAuth2 client_credentials (refresh token 없음, 만료 시 재발급)
+# - 클라이언트당 유효 토큰 1개: 새로 발급하면 이전 토큰은 즉시 무효
+# - 허용 IP 에 등록된 곳에서만 호출 가능 (WTS 설정 > Open API > 허용 IP 관리)
+# - 키에 읽기 전용 권한이 없다 → 이 코드는 계좌 목록/보유 종목 조회만 호출한다.
+
+TOSS_BASE_URL = "https://openapi.tossinvest.com"
+
+
+def parse_toss_holdings(result: dict[str, Any]) -> list[dict[str, Any]]:
+    """GET /api/v1/holdings 의 result → 공통 형식. (국내·미국 주식만 제공됨)"""
+    out = []
+    for it in result.get("items") or []:
+        qty = float(it.get("quantity") or 0)
+        code = str(it.get("symbol") or "").strip()
+        if qty <= 0 or not code:
+            continue
+        avg = float(it.get("averagePurchasePrice") or 0) or None
+        is_kr = code.isdigit() and len(code) == 6
+        out.append({
+            "symbol": to_yahoo_symbol(code) if is_kr else code.upper(),
+            "name": it.get("name") or code,
+            "qty": qty,
+            "avg_price": avg,
+            "source": "toss",
+        })
+    return out
+
+
+class TossHoldingsSource(CachedSource):
+    name = "toss"
+
+    def __init__(self) -> None:
+        super().__init__()
+        import os
+        self.client_id = os.getenv("TOSS_CLIENT_ID", "")
+        self.client_secret = os.getenv("TOSS_CLIENT_SECRET", "")
+        # 특정 계좌만 보고 싶으면 accountSeq 를 쉼표로 (비우면 전체 계좌)
+        self.account_filter = [a.strip() for a in os.getenv("TOSS_ACCOUNT_SEQ", "").split(",") if a.strip()]
+        self._token = ""
+        self._token_expires = 0.0
+        self._accounts: list[str] | None = None
+
+    async def _get_token(self, client: Any, force: bool = False) -> str:
+        if self._token and not force and time.time() < self._token_expires - 300:
+            return self._token
+        resp = await client.post(
+            f"{TOSS_BASE_URL}/oauth2/token",
+            data={"grant_type": "client_credentials",
+                  "client_id": self.client_id, "client_secret": self.client_secret},
+        )
+        if resp.status_code == 403:
+            raise RuntimeError("토스 허용 IP 에 이 서버 IP 가 없습니다 (WTS 설정 > Open API > 허용 IP 관리)")
+        resp.raise_for_status()
+        data = resp.json()
+        self._token = data["access_token"]
+        self._token_expires = time.time() + float(data.get("expires_in") or 3600)
+        return self._token
+
+    async def _api(self, client: Any, path: str, account: str | None = None) -> Any:
+        for attempt in (0, 1):
+            headers = {"Authorization": f"Bearer {await self._get_token(client, force=attempt == 1)}"}
+            if account:
+                headers["X-Tossinvest-Account"] = account
+            resp = await client.get(f"{TOSS_BASE_URL}{path}", headers=headers)
+            if resp.status_code == 401 and attempt == 0:
+                continue  # 만료/폐기된 토큰 → 한 번 재발급
+            if resp.status_code >= 400:
+                try:
+                    err = resp.json().get("error", {})
+                    raise RuntimeError(f"{resp.status_code} {err.get('code')}: {err.get('message')}")
+                except ValueError:
+                    resp.raise_for_status()
+            return resp.json()["result"]
+
+    async def _fetch(self) -> list[dict[str, Any]]:
+        if not (self.client_id and self.client_secret):
+            raise RuntimeError("TOSS_CLIENT_ID / TOSS_CLIENT_SECRET 미설정 (config/.env)")
+        import httpx
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            if self._accounts is None:  # 계좌 목록은 1회/초 제한 → 한 번만 조회
+                accounts = await self._api(client, "/api/v1/accounts")
+                seqs = [str(a["accountSeq"]) for a in accounts
+                        if a.get("accountType", "BROKERAGE") == "BROKERAGE"]
+                self._accounts = [s for s in seqs if not self.account_filter or s in self.account_filter]
+            items: list[dict[str, Any]] = []
+            for seq in self._accounts:
+                items += parse_toss_holdings(await self._api(client, "/api/v1/holdings", seq))
+        return merge_holdings(items)
+
+
 # ─── 소스 생성 ────────────────────────────────────────────────
 
 def build_sources(names: list[str]) -> list[CachedSource]:
-    registry = {"kis": KISHoldingsSource}
+    registry = {"kis": KISHoldingsSource, "toss": TossHoldingsSource}
     sources = []
     for n in names:
         cls = registry.get(n)
