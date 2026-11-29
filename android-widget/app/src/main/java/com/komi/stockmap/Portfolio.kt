@@ -43,6 +43,14 @@ object Prefs {
     fun pageUrl(c: Context): String = sp(c).getString("url", null) ?: BuildConfig.DEFAULT_URL
     fun setPageUrl(c: Context, url: String) = sp(c).edit().putString("url", url.trim()).apply()
 
+    /** 배경 불투명도 0~100 (0 = 완전 투명). 기본 25 */
+    fun bgOpacity(c: Context): Int = sp(c).getInt("bg_opacity", 25)
+    fun setBgOpacity(c: Context, v: Int) = sp(c).edit().putInt("bg_opacity", v.coerceIn(0, 100)).apply()
+
+    /** 종목 칸 불투명도 30~100. 기본 85 */
+    fun tileOpacity(c: Context): Int = sp(c).getInt("tile_opacity", 85)
+    fun setTileOpacity(c: Context, v: Int) = sp(c).edit().putInt("tile_opacity", v.coerceIn(30, 100)).apply()
+
     fun lastJson(c: Context): String? = sp(c).getString("last_json", null)
     fun setLastJson(c: Context, json: String) = sp(c).edit().putString("last_json", json).apply()
 }

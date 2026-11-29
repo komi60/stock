@@ -17,6 +17,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 
@@ -49,6 +50,12 @@ class MainActivity : Activity() {
         status = TextView(this).apply { textSize = 12f; alpha = 0.7f; setPadding(0, dp(6), 0, dp(6)) }
         root.addView(status)
 
+        // 위젯 투명도: 움직이면 바로 위젯에 반영 (네트워크 없이 다시 그림)
+        root.addView(slider("위젯 배경", 0, 100, Prefs.bgOpacity(this),
+            { v -> if (v == 0) "완전 투명" else "불투명 $v%" }) { Prefs.setBgOpacity(this, it) })
+        root.addView(slider("종목 칸", 30, 100, Prefs.tileOpacity(this),
+            { v -> if (v == 100) "불투명" else "불투명 $v%" }) { Prefs.setTileOpacity(this, it) })
+
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         buttons.addView(Button(this).apply {
             text = "+ 종목 추가"
@@ -63,6 +70,34 @@ class MainActivity : Activity() {
 
         StockMapWidget.schedulePeriodic(this)
         if (Api.dataUrl(Prefs.pageUrl(this)) == null) askUrl() else loadList()
+    }
+
+    private fun slider(label: String, min: Int, max: Int, value: Int,
+                       describe: (Int) -> String, onChange: (Int) -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        val name = TextView(this).apply { text = label; textSize = 13f }
+        val valueText = TextView(this).apply { textSize = 12f; alpha = 0.7f; text = describe(value); gravity = Gravity.END }
+        val bar = SeekBar(this).apply {
+            this.max = max - min
+            progress = value - min
+            contentDescription = "$label 투명도"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    valueText.text = describe(p + min)
+                    if (fromUser) { onChange(p + min); StockMapWidget.drawAll(this@MainActivity) }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {}
+            })
+        }
+        row.addView(name, LinearLayout.LayoutParams(dp(72), WRAP_CONTENT))
+        row.addView(bar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        row.addView(valueText, LinearLayout.LayoutParams(dp(84), WRAP_CONTENT))
+        return row
     }
 
     // ─── 목록 ───────────────────────────────────────────────

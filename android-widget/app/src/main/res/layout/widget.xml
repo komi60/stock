@@ -17,7 +17,7 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:padding="12dp"
-        android:background="#CC101216"
+        android:background="#66101216"
         android:textColor="#FFFFFF"
         android:textSize="14sp"
         android:text="불러오는 중…" />

@@ -20,7 +20,7 @@ object TreemapRenderer {
     private val UP = intArrayOf(0xFFF4505A.toInt(), 0xFFD32F3C.toInt(), 0xFFB4202D.toInt(), 0xFF8A1421.toInt())
     private val DOWN = intArrayOf(0xFF4C9BFF.toInt(), 0xFF2F78E6.toInt(), 0xFF1D58C0.toInt(), 0xFF123E8F.toInt())
     private const val FLAT = 0xFF5D6573.toInt()
-    private const val BG = 0xF2101216.toInt()
+    private const val BG_RGB = 0x101216
 
     fun color(pct: Double?): Int {
         if (pct == null) return 0xFF3A3F47.toInt()
@@ -70,14 +70,24 @@ object TreemapRenderer {
 
     private fun won(v: Double): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(v)) + "원"
 
-    fun render(p: Portfolio?, widthPx: Int, heightPx: Int, density: Float, message: String? = null): Bitmap {
+    /** bgOpacity: 배경 0~100(0=완전 투명), tileOpacity: 종목 칸 30~100 */
+    fun render(p: Portfolio?, widthPx: Int, heightPx: Int, density: Float, message: String? = null,
+               bgOpacity: Int = 25, tileOpacity: Int = 85): Bitmap {
         val bmp = Bitmap.createBitmap(max(widthPx, 1), max(heightPx, 1), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val dp = density
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BG }
-        c.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), 18 * dp, 18 * dp, bgPaint)
+        val bgAlpha = (bgOpacity.coerceIn(0, 100) * 255 / 100)
+        if (bgAlpha > 0) {
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (bgAlpha shl 24) or BG_RGB }
+            c.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), 18 * dp, 18 * dp, bgPaint)
+        }
+        val tileAlpha = tileOpacity.coerceIn(30, 100) * 255 / 100
 
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
+        // 배경이 비치므로 글자에 옅은 그림자
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD
+            setShadowLayer(3 * dp, 0f, 1 * dp, 0x99000000.toInt())
+        }
         val pad = 8 * dp
         if (p == null || p.items.isEmpty()) {
             text.textSize = 13 * dp
@@ -98,7 +108,7 @@ object TreemapRenderer {
         }
         c.drawText("${if (p.dayPlKrw > 0) "+" else ""}${won(p.dayPlKrw)} (${signed(p.dayPlPct, 2)})",
             pad + totalW + 10 * dp, pad + 15 * dp, pl)
-        val time = Paint(text).apply { textSize = 10 * dp; color = 0xFF8B95A1.toInt(); typeface = Typeface.DEFAULT; textAlign = Paint.Align.RIGHT }
+        val time = Paint(text).apply { textSize = 10 * dp; color = 0xFFD0D5DB.toInt(); typeface = Typeface.DEFAULT; textAlign = Paint.Align.RIGHT }
         val t = SimpleDateFormat("HH:mm", Locale.KOREA).format(Date(p.updatedAt * 1000))
         c.drawText(message ?: t, widthPx - pad - 34 * dp, pad + 14 * dp, time)
 
@@ -107,12 +117,16 @@ object TreemapRenderer {
         val top = pad + headerH
         val rects = squarify(p.items, pad, top, widthPx - 2 * pad, heightPx - top - pad)
         val tile = Paint(Paint.ANTI_ALIAS_FLAG)
-        val name = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
+        val name = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
+            setShadowLayer(2 * dp, 0f, 1 * dp, 0x66000000)
+        }
         val pct = Paint(name).apply { typeface = Typeface.DEFAULT; alpha = 235 }
         for (r in rects) {
             val rf = RectF(r.x + gap / 2, r.y + gap / 2, r.x + r.w - gap / 2, r.y + r.h - gap / 2)
             if (rf.width() <= 0 || rf.height() <= 0) continue
             tile.color = color(r.item.changePct)
+            tile.alpha = tileAlpha
             c.drawRoundRect(rf, 5 * dp, 5 * dp, tile)
             val fs = (sqrt(rf.width() * rf.height()) / 6.5f).coerceIn(8 * dp, 20 * dp)
             if (rf.height() < fs * 1.3f || rf.width() < fs * 1.6f) continue

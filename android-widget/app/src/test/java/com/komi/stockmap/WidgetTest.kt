@@ -45,10 +45,21 @@ class WidgetTest {
             ?: """{"items":[{"name":"삼성전자","value_krw":9e7,"change_pct":4.5},{"name":"엔비디아","value_krw":2e7,"change_pct":-0.8}],
                  "total_krw":1.1e8,"day_pl_krw":3e6,"day_pl_pct":2.8,"updated_at":1795938793}"""
         val p = Portfolio.parse(json)
-        val bmp = TreemapRenderer.render(p, 1000, 760, 2.75f)
+        val bmp = TreemapRenderer.render(p, 1000, 760, 2.75f, bgOpacity = 25, tileOpacity = 85)
         assertEquals(1000, bmp.width)
+        // 완전 투명 배경이면 모서리 픽셀이 투명해야 함
+        val clear = TreemapRenderer.render(p, 400, 300, 2.75f, bgOpacity = 0, tileOpacity = 85)
+        assertEquals(0, android.graphics.Color.alpha(clear.getPixel(2, 150)))
         System.getenv("STOCKMAP_RENDER_OUT")?.let { out ->
-            File(out).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            // 배경화면 대신 그라데이션 위에 합성해서 투명 효과가 보이게 저장
+            val shot = Bitmap.createBitmap(1000, 760, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(shot)
+            c.drawPaint(android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(0f, 0f, 1000f, 760f,
+                    0xFF3A7BD5.toInt(), 0xFFF2A65A.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            })
+            c.drawBitmap(bmp, 0f, 0f, null)
+            File(out).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 }
