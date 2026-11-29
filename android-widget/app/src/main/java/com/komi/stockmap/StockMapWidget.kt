@@ -28,16 +28,21 @@ class StockMapWidget : AppWidgetProvider() {
         drawAll(context)
         refreshNow(context)
         schedulePeriodic(context)
+        AutoRefresh.scheduleNext(context)
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
         draw(context, manager, id)  // 크기 바뀌면 다시 그리기 (네트워크 없이)
     }
 
-    override fun onEnabled(context: Context) = schedulePeriodic(context)
+    override fun onEnabled(context: Context) {
+        schedulePeriodic(context)
+        AutoRefresh.scheduleNext(context)
+    }
 
     override fun onDisabled(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+        AutoRefresh.cancel(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {

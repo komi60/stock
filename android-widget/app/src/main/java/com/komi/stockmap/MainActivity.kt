@@ -103,6 +103,7 @@ class MainActivity : Activity() {
         status = TextView(this).apply { textSize = 12f; alpha = 0.6f }
 
         StockMapWidget.schedulePeriodic(this)
+        AutoRefresh.scheduleNext(this)
         if (Api.dataUrl(Prefs.pageUrl(this)) == null) askUrl() else loadList()
     }
 
@@ -226,6 +227,36 @@ class MainActivity : Activity() {
                 }
             })
         })
+
+        // 자동 갱신 상태 + 배터리 제한 해제
+        content.addView(sectionHeader("자동 갱신", ""))
+        content.addView(card().apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+            fun t(ms: Long) = if (ms <= 0) "—" else java.time.Instant.ofEpochMilli(ms)
+                .atZone(java.time.ZoneId.systemDefault()).format(hm)
+            val open = AutoRefresh.isMarketOpen()
+            addView(label("장중(한국·미국) ${AutoRefresh.MARKET_MINUTES}분 · 그 외 ${AutoRefresh.IDLE_MINUTES}분마다", 13f, bold = true))
+            addView(label("지금 ${if (open) "장중" else "장 마감"} · 마지막 갱신 ${t(AutoRefresh.lastRefreshAt(this@MainActivity))}" +
+                " · 다음 예정 ${t(AutoRefresh.nextRefreshAt(this@MainActivity))}", 12.5f, alpha = 0.65f)
+                .apply { setPadding(0, dp(4), 0, dp(6)) })
+            val pm = getSystemService(android.os.PowerManager::class.java)
+            val unrestricted = pm?.isIgnoringBatteryOptimizations(packageName) == true
+            if (unrestricted) {
+                addView(label("배터리 제한 없음 ✓ — 대기 중에도 제때 갱신돼요", 12.5f).apply { setTextColor(0xFF1E9E5A.toInt()) })
+            } else {
+                addView(label("갤럭시 절전 기능이 자동 갱신을 늦출 수 있어요. 아래 버튼으로 이 앱만 제한을 풀어 주세요.",
+                    12f, alpha = 0.65f).apply { setPadding(0, 0, 0, dp(6)) })
+                addView(pill("배터리 제한 해제") {
+                    runCatching {
+                        startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")))
+                    }.onFailure {
+                        startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }
+                })
+            }
+        })
     }
 
     private fun stockRow(index: Int, h: Holding, v: Item?, hide: Boolean) = row(
@@ -281,6 +312,8 @@ class MainActivity : Activity() {
                 val json = Net.computePortfolioJson(url, list)
                 Portfolio.parse(json)  // 형식 확인
                 Prefs.setLastJson(this, json)
+                getSharedPreferences("stockmap", MODE_PRIVATE).edit()
+                    .putLong("last_refresh_at", System.currentTimeMillis()).apply()
             }
             runOnUiThread {
                 applying = false

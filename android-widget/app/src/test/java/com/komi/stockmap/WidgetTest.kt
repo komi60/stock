@@ -218,3 +218,23 @@ class UpdaterTest {
         assertNull(Updater.downloadPageUrl("https://h.run/"))
     }
 }
+
+class AutoRefreshTest {
+    private fun kst(s: String) = java.time.ZonedDateTime.parse(s + "+09:00[Asia/Seoul]")
+
+    @Test
+    fun marketHoursKoreaAndUsWithDst() {
+        // 한국장 (월요일 10:00 KST)
+        assertTrue(AutoRefresh.isMarketOpen(kst("2026-11-30T10:00:00")))
+        assertEquals(5L, AutoRefresh.intervalMinutes(kst("2026-11-30T10:00:00")))
+        // 장 사이 (월 18:00 KST) → 30분
+        assertEquals(30L, AutoRefresh.intervalMinutes(kst("2026-11-30T18:00:00")))
+        // 미국장 겨울(서머타임 해제): 뉴욕 09:30 = KST 23:30
+        assertTrue(AutoRefresh.isMarketOpen(kst("2026-11-30T23:45:00")))
+        // 미국장 여름(서머타임): 뉴욕 09:30 = KST 22:30
+        assertTrue(AutoRefresh.isMarketOpen(kst("2026-07-06T22:45:00")))
+        assertTrue(!AutoRefresh.isMarketOpen(kst("2026-11-30T22:45:00")))
+        // 주말 (일요일)
+        assertTrue(!AutoRefresh.isMarketOpen(kst("2026-11-29T10:00:00")))
+    }
+}

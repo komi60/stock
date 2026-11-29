@@ -75,4 +75,29 @@ class WidgetE2ETest {
             java.io.File(out).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
+
+    /** 자동 갱신 알람이 울리면: 실서버에서 새로 받아 위젯 갱신 + 다음 알람 예약 */
+    @Test
+    fun autoRefreshAlarmRefreshesWidgetAndReschedules() {
+        val url = System.getenv("STOCKMAP_E2E_URL") ?: return
+        val ctx = RuntimeEnvironment.getApplication()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
+        Prefs.setPageUrl(ctx, url)
+        val awm = AppWidgetManager.getInstance(ctx)
+        val id = shadowOf(awm).createWidget(StockMapWidget::class.java, R.layout.widget)
+        assertTrue(id > 0)
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java)
+        AutoRefreshReceiver().onReceive(ctx, android.content.Intent("com.komi.stockmap.AUTO_REFRESH"))
+        val end = System.currentTimeMillis() + 30000
+        while (System.currentTimeMillis() < end && AutoRefresh.lastRefreshAt(ctx) == 0L) {
+            Thread.sleep(200); ShadowLooper.idleMainLooper()
+        }
+        assertTrue("알람으로 갱신돼야 함", AutoRefresh.lastRefreshAt(ctx) > 0)
+        assertNotNull(Prefs.lastJson(ctx))
+        val next = shadowOf(am).nextScheduledAlarm
+        assertNotNull("다음 알람이 예약돼야 함", next)
+        val mins = (next!!.triggerAtTime - System.currentTimeMillis()) / 60000.0
+        println("E2E: next auto refresh in %.1f min (market open=%s)".format(mins, AutoRefresh.isMarketOpen()))
+        assertTrue(mins > 0 && mins <= AutoRefresh.IDLE_MINUTES + 1)
+    }
 }
