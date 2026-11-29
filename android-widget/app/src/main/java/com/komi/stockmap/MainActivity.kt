@@ -287,11 +287,16 @@ class MainActivity : Activity() {
                 applyButton.isEnabled = true
                 applyButton.text = "위젯에 반영"
                 if (isFinishing) return@runOnUiThread
-                StockMapWidget.drawAll(this, message = if (r.isFailure) "연결 실패" else null)
+                val d = StockMapWidget.drawAll(this, message = if (r.isFailure) "연결 실패" else null)
                 val now = java.time.LocalTime.now().toString().substring(0, 5)
                 r.onSuccess {
-                    status.text = "위젯에 반영했어요 ($now)"
-                    if (showResult) Toast.makeText(this, "위젯에 반영했어요 ($now)", Toast.LENGTH_SHORT).show()
+                    val msg = when {
+                        d.widgets == 0 -> "홈 화면에 위젯이 없어요. 홈 화면 길게 누르기 → 위젯 → 내 종목 맵을 추가해 주세요"
+                        d.updated == 0 -> "위젯 갱신 실패: ${d.error}"
+                        else -> "위젯 ${d.updated}개에 반영했어요 ($now)"
+                    }
+                    status.text = msg
+                    if (showResult || d.updated == 0) Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 }.onFailure {
                     status.text = "반영 실패: 인터넷 연결을 확인해 주세요"
                     Toast.makeText(this, "반영 실패: ${it.message}", Toast.LENGTH_LONG).show()

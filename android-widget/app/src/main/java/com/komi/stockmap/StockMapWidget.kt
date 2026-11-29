@@ -69,11 +69,33 @@ class StockMapWidget : AppWidgetProvider() {
                 .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
         }
 
-        fun drawAll(context: Context, message: String? = null) {
+        /** 결과: 홈 화면 위젯 수, 갱신 성공 수, 마지막 오류 */
+        data class DrawResult(val widgets: Int, val updated: Int, val error: String?)
+
+        fun drawAll(context: Context, message: String? = null): DrawResult {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, StockMapWidget::class.java))
-            for (id in ids) draw(context, manager, id, message)
+            var ok = 0
+            var err: String? = null
+            for (id in ids) {
+                // 큰 위젯은 그림이 커서 갱신이 거부될 수 있음 → 실패하면 해상도를 줄여 다시 시도
+                var quality = 1f
+                for (attempt in 0 until 4) {
+                    try {
+                        draw(context, manager, id, message, quality); ok++; err = null; break
+                    } catch (e: Exception) {
+                        err = "${e.javaClass.simpleName}: ${e.message?.take(120)}"
+                        quality *= 0.6f
+                    }
+                }
+            }
+            context.getSharedPreferences("stockmap", Context.MODE_PRIVATE).edit()
+                .putString("last_widget_error", err).apply()
+            return DrawResult(ids.size, ok, err)
         }
+
+        /** 위젯 그림 최대 크기: 화면 크기 한도와 별개로 3.5MB (≈ 92만 화소) 이하 — 너무 크면 홈 화면이 갱신을 버림 */
+        const val MAX_BITMAP_BYTES = 3_500_000
 
         /**
          * 모서리 반지름(비트맵 픽셀). 휴대폰 홈 화면이 위젯 바깥을 항상 둥글게 자르므로,
@@ -89,7 +111,7 @@ class StockMapWidget : AppWidgetProvider() {
             return outer * scale to inner * scale
         }
 
-        fun draw(context: Context, manager: AppWidgetManager, id: Int, message: String? = null) {
+        fun draw(context: Context, manager: AppWidgetManager, id: Int, message: String? = null, quality: Float = 1f) {
             val views = RemoteViews(context.packageName, R.layout.widget)
             val density = context.resources.displayMetrics.density
             val opts = manager.getAppWidgetOptions(id)
@@ -100,7 +122,7 @@ class StockMapWidget : AppWidgetProvider() {
             if (hDp <= 0) hDp = 180
             // 휴대폰 실제 해상도로 그리되, 위젯 비트맵 메모리 한도(화면 크기 x 1.5)를 넘지 않게
             val dm = context.resources.displayMetrics
-            val limit = dm.widthPixels.toFloat() * dm.heightPixels * 1.2f
+            val limit = minOf(dm.widthPixels.toFloat() * dm.heightPixels * 1.2f, MAX_BITMAP_BYTES / 4f * 0.97f) * quality  // 반올림 여유
             val full = wDp * density * hDp * density
             val scale = min(1f, kotlin.math.sqrt(limit / full))
             val d = density * scale
