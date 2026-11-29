@@ -96,7 +96,8 @@ object TreemapRenderer {
     /** bgOpacity: 배경 0~100(0=완전 투명), tileOpacity: 종목 칸 30~100 */
     fun render(p: Portfolio?, widthPx: Int, heightPx: Int, density: Float, message: String? = null,
                bgOpacity: Int = 25, tileOpacity: Int = 85,
-               outerRadiusPx: Float = 18 * density, innerRadiusPx: Float = 5 * density): Bitmap {
+               outerRadiusPx: Float = 18 * density, innerRadiusPx: Float = 5 * density,
+               hideTotal: Boolean = false): Bitmap {
         val bmp = Bitmap.createBitmap(max(widthPx, 1), max(heightPx, 1), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val dp = density
@@ -124,14 +125,17 @@ object TreemapRenderer {
         val headerH = 30 * dp
         text.textSize = 15 * dp
         text.textAlign = Paint.Align.LEFT
-        c.drawText(won(p.totalKrw), pad + 2 * dp, pad + 15 * dp, text)
-        val totalW = text.measureText(won(p.totalKrw))
+        // 총액 숨기기: 금액은 가리고 등락률만 보여 줌
+        val totalLabel = if (hideTotal) "••••••원" else won(p.totalKrw)
+        c.drawText(totalLabel, pad + 2 * dp, pad + 15 * dp, text)
+        val totalW = text.measureText(totalLabel)
         val pl = Paint(text).apply {
             textSize = 11.5f * dp
             color = when { p.dayPlKrw > 0 -> 0xFFFF6B74.toInt(); p.dayPlKrw < 0 -> 0xFF6AA8FF.toInt(); else -> Color.LTGRAY }
         }
-        c.drawText("${if (p.dayPlKrw > 0) "+" else ""}${won(p.dayPlKrw)} (${signed(p.dayPlPct, 2)})",
-            pad + totalW + 10 * dp, pad + 15 * dp, pl)
+        val plLabel = if (hideTotal) "오늘 ${signed(p.dayPlPct, 2)}"
+            else "${if (p.dayPlKrw > 0) "+" else ""}${won(p.dayPlKrw)} (${signed(p.dayPlPct, 2)})"
+        c.drawText(plLabel, pad + totalW + 10 * dp, pad + 15 * dp, pl)
         val time = Paint(text).apply { textSize = 10 * dp; color = 0xFFD0D5DB.toInt(); typeface = Typeface.DEFAULT; textAlign = Paint.Align.RIGHT }
         val t = SimpleDateFormat("HH:mm", Locale.KOREA).format(Date(p.updatedAt * 1000))
         c.drawText(message ?: t, widthPx - pad - 34 * dp, pad + 14 * dp, time)

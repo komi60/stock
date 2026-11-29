@@ -51,6 +51,10 @@ object Prefs {
     fun tileOpacity(c: Context): Int = sp(c).getInt("tile_opacity", 85)
     fun setTileOpacity(c: Context, v: Int) = sp(c).edit().putInt("tile_opacity", v.coerceIn(30, 100)).apply()
 
+    /** true = 위젯 상단 총액·손익 금액을 가림 (등락률만 표시) */
+    fun hideTotal(c: Context): Boolean = sp(c).getBoolean("hide_total", false)
+    fun setHideTotal(c: Context, v: Boolean) = sp(c).edit().putBoolean("hide_total", v).apply()
+
     fun lastJson(c: Context): String? = sp(c).getString("last_json", null)
     fun setLastJson(c: Context, json: String) = sp(c).edit().putString("last_json", json).apply()
 }

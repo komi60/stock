@@ -73,6 +73,7 @@ body.compact{padding:0}
   </div>
   <div class="meta">
     <button class="chip" id="mode" type="button">오늘 등락</button>
+    <button class="chip" id="eye" type="button" aria-label="총액 숨기기/보이기">👁</button>
     <button class="chip" id="edit" type="button">편집</button><br>
     <span id="time">&nbsp;</span>
   </div>
@@ -123,6 +124,7 @@ body.compact{padding:0}
     try { holdings = dec(m[1]); store.set("holdings", holdings); } catch (e) { console.warn("링크 데이터 오류", e); }
   }
   let mode = store.get("mode", "day");     // day: 오늘 등락률, total: 평단 대비 수익률
+  let hideTotal = store.get("hide_total", false) || qs.get("hide") === "1";  // 총액 숨기기
   let data = null, timer = null;
 
   const normSymbol = raw => {
@@ -212,11 +214,14 @@ body.compact{padding:0}
       el.querySelector(".n").textContent = r.name;
       map.appendChild(el);
     }
-    $("total").textContent = data ? won(total) : "—";
+    // 총액 숨기기: 금액은 가리고 등락률만
+    $("total").textContent = !data ? "—" : hideTotal ? "••••••원" : won(total);
+    $("eye").style.opacity = hideTotal ? "0.45" : "1";
     const prev = total - dayPl;
     $("pl").className = "pl " + cls(dayPl);
     $("pl").textContent = data && holdings.length
-      ? `오늘 ${dayPl > 0 ? "+" : ""}${won(dayPl)} (${signed(prev ? dayPl / prev * 100 : null, 2)})` : " ";
+      ? (hideTotal ? `오늘 ${signed(prev ? dayPl / prev * 100 : null, 2)}`
+         : `오늘 ${dayPl > 0 ? "+" : ""}${won(dayPl)} (${signed(prev ? dayPl / prev * 100 : null, 2)})`) : " ";
     $("mode").textContent = mode === "day" ? "오늘 등락" : "총 수익률";
     if (data) $("time").textContent = new Date(data.updated_at * 1000)
       .toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " 기준";
@@ -288,6 +293,7 @@ body.compact{padding:0}
   }
 
   $("edit").onclick = openEditor;
+  $("eye").onclick = () => { hideTotal = !hideTotal; store.set("hide_total", hideTotal); render(); };
   $("add").onclick = () => addRow().querySelector(".s").focus();
   $("save").onclick = () => {
     holdings = readRows();

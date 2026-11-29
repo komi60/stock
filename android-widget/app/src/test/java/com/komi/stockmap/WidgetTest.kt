@@ -79,6 +79,11 @@ class WidgetTest {
             c.drawBitmap(shot, 0f, 0f, null)
             File(out).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+        System.getenv("STOCKMAP_HIDDEN_OUT")?.let { out ->
+            val hidden = TreemapRenderer.render(p, 1000, 760, 2.75f, bgOpacity = 90, hideTotal = true,
+                outerRadiusPx = 28 * 2.75f, innerRadiusPx = 20 * 2.75f)
+            File(out).outputStream().use { hidden.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
         System.getenv("STOCKMAP_RENDER_OUT")?.let { out ->
             // 배경화면 대신 그라데이션 위에 합성해서 투명 효과가 보이게 저장
             val shot = Bitmap.createBitmap(1000, 760, Bitmap.Config.ARGB_8888)
