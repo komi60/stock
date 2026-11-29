@@ -81,6 +81,18 @@ python main.py
 - 수동 주문 (로컬 전용)
 - 10초 자동 갱신
 
+## 보유 종목 위젯 (`/widget`)
+
+내 보유 종목만 트리맵(사각형 크기 = 평가금액, 색 = 오늘 등락률)으로 보여주는 휴대폰용 페이지. 30초마다 자동 갱신.
+
+1. `cp config/holdings.example.yaml config/holdings.yaml` 후 내 종목·수량·평단 입력 (커밋되지 않음)
+2. `python run_dashboard.py --lan` (또는 `python main.py`)
+3. 휴대폰(같은 Wi-Fi)에서 `http://<PC_IP>:8080/widget` → 브라우저 메뉴 "홈 화면에 추가"
+
+- 사각형을 누르면 **오늘 등락 ↔ 총 수익률(평단 대비)** 전환
+- URL 옵션: `?compact=1` (상단 합계 숨김), `?theme=dark`, `?bg=transparent`
+- 시세: Yahoo Finance (국내 `005930.KS`/`.KQ`, 미국 티커), 미국 종목은 실시간 환율로 원화 환산
+
 ## 스케줄러
 
 | 시간 | 작업 |

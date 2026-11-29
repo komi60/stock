@@ -77,6 +77,10 @@ def create_dashboard(
         allow_headers=["*"],
     )
 
+    # 보유 종목 트리맵 위젯 (/widget)
+    from modules.dashboard.widget import register_widget_routes
+    register_widget_routes(app)
+
     # ─── 페이지 라우트 ─────────────────────────────────────
 
     @app.get("/", response_class=HTMLResponse)
