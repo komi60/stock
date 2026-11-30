@@ -7,6 +7,12 @@ plugins {
 // 비워 두면 앱을 처음 열 때 주소를 입력받는다.
 val stockMapUrl: String = (project.findProperty("stockMapUrl") as String?) ?: ""
 
+// 배포용(release) APK에 주소가 빠지면 앱이 주소부터 물어보므로, 아예 빌드를 막는다.
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.name.startsWith("assemble") && it.name.contains("Release") } && stockMapUrl.isBlank())
+        throw GradleException("release 빌드에는 -PstockMapUrl=https://.../p/<토큰> 이 필요합니다")
+}
+
 android {
     namespace = "com.komi.stockmap"
     compileSdk = 35
@@ -15,8 +21,8 @@ android {
         applicationId = "com.komi.stockmap"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "2.7"
+        versionCode = 19
+        versionName = "2.7.1"
         buildConfigField("String", "DEFAULT_URL", "\"$stockMapUrl\"")
     }
 
