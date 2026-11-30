@@ -41,7 +41,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var status: TextView
     private lateinit var applyButton: Button
-    @Volatile private var applying = false
+    @Volatile internal var applying = false
     private var holdings: MutableList<Holding> = mutableListOf()
     private val stale = 30L  // 이 일수가 지난 현금성 금액은 "업데이트 필요"
 
@@ -174,6 +174,9 @@ class MainActivity : Activity() {
         })
         content.addView(status.also { (it.parent as? LinearLayout)?.removeView(it); it.setPadding(dp(4), dp(6), 0, dp(4)) })
 
+        // 미국장: 선물 + 보유·연관 종목의 프리/애프터 등락, 관련 뉴스
+        Market.load(this)?.let { m -> addMarketSection(m) }
+
         for ((title, rows) in sections(holdings)) {
             if (rows.isEmpty()) continue
             val sum = rows.sumOf { valueOf(it.second) ?: 0.0 }
@@ -218,6 +221,15 @@ class MainActivity : Activity() {
             addView(slider("종목 칸", 30, 100, Prefs.tileOpacity(this@MainActivity),
                 { v -> if (v == 100) "불투명" else "불투명 $v%" }) { Prefs.setTileOpacity(this@MainActivity, it) })
             addView(Switch(this@MainActivity).apply {
+                text = "미국장 티커 줄 (선물·프리·애프터)"
+                textSize = 13f
+                isChecked = Prefs.showTicker(this@MainActivity)
+                setPadding(0, dp(6), 0, dp(2))
+                setOnCheckedChangeListener { _, on ->
+                    Prefs.setShowTicker(this@MainActivity, on); StockMapWidget.drawAll(this@MainActivity)
+                }
+            })
+            addView(Switch(this@MainActivity).apply {
                 text = "총액 숨기기 (금액 대신 ••••••)"
                 textSize = 13f
                 isChecked = Prefs.hideTotal(this@MainActivity)
@@ -257,6 +269,56 @@ class MainActivity : Activity() {
                 })
             }
         })
+    }
+
+    private fun pctText(v: Double?) = v?.let { (if (it > 0) "+" else "") + String.format(Locale.US, "%.2f%%", it) } ?: "—"
+    private fun pctColor(v: Double?) = v?.let { if (it > 0) up else if (it < 0) down else null }
+
+    private fun ago(epochSec: Long): String {
+        val m = (System.currentTimeMillis() / 1000 - epochSec) / 60
+        return when { m < 1 -> "방금"; m < 60 -> "${m}분 전"; m < 1440 -> "${m / 60}시간 전"; else -> "${m / 1440}일 전" }
+    }
+
+    private fun addMarketSection(m: Market) {
+        val sess = (m.stocks.firstOrNull()?.sessionLabel ?: "")
+        content.addView(sectionHeader("미국장", if (sess.isNotEmpty()) "$sess · ${ago(m.updatedAt)} 기준" else ""))
+        val box = card().apply { setPadding(0, dp(4), 0, dp(4)) }
+        (m.futures + m.stocks).forEachIndexed { n, q ->
+            if (n > 0) box.addView(divider())
+            val sub = when (q.session) {
+                "futures" -> "${q.symbol} · 24시간 거래"
+                "pre", "post" -> "${q.symbol} · ${q.sessionLabel} (정규장 ${pctText(q.regularPct)})"
+                else -> "${q.symbol} · ${q.sessionLabel}"
+            }
+            box.addView(row(q.name, sub, pctText(q.pct), "", null) {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://finance.yahoo.com/quote/${Uri.encode(q.symbol)}")))
+            }.also { r ->  // 등락률 색
+                ((r.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).apply {
+                    pctColor(q.pct)?.let { setTextColor(it) }; typeface = Typeface.DEFAULT_BOLD
+                }
+            })
+        }
+        content.addView(box)
+
+        if (m.news.isNotEmpty()) {
+            content.addView(sectionHeader("관련 뉴스", "영문 · 누르면 원문"))
+            val nb = card().apply { setPadding(0, dp(4), 0, dp(4)) }
+            m.news.take(8).forEachIndexed { n, item ->
+                if (n > 0) nb.addView(divider())
+                nb.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    val tv = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+                    setBackgroundResource(tv.resourceId)
+                    isClickable = true
+                    setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) } }
+                    addView(label(item.title, 14f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    addView(label("${item.tickers.joinToString(" ")} · ${item.publisher} · ${ago(item.time)}", 12f, alpha = 0.55f)
+                        .apply { setPadding(0, dp(3), 0, 0) })
+                })
+            }
+            content.addView(nb)
+        }
     }
 
     private fun stockRow(index: Int, h: Holding, v: Item?, hide: Boolean) = row(
@@ -312,6 +374,7 @@ class MainActivity : Activity() {
                 val json = Net.computePortfolioJson(url, list)
                 Portfolio.parse(json)  // 형식 확인
                 Prefs.setLastJson(this, json)
+                Market.refresh(this, url, list)
                 getSharedPreferences("stockmap", MODE_PRIVATE).edit()
                     .putLong("last_refresh_at", System.currentTimeMillis()).apply()
             }

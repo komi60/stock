@@ -26,13 +26,23 @@ body{display:flex;flex-direction:column;overflow:hidden;
   padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
 button{font:inherit;cursor:pointer}
 header{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding:2px 4px 10px}
-.total{font-size:22px;font-weight:700;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
-.pl{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
-.meta{text-align:right;font-size:11px;color:var(--sub);line-height:1.6}
-.chip{border:0;border-radius:8px;padding:4px 9px;font-size:12px;font-weight:600;
+.total{font-size:21px;white-space:nowrap;font-weight:700;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+.pl{font-size:13px;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.meta{text-align:right;flex-shrink:1;min-width:0;font-size:11px;color:var(--sub);line-height:1.6}
+.chip{border:0;border-radius:8px;padding:4px 8px;margin:0 0 4px 2px;font-size:12px;font-weight:600;
   background:rgba(127,127,127,.14);color:var(--fg)}
 .up{color:var(--up2)} .down{color:var(--dn2)}
 #map{position:relative;flex:1;min-height:0}
+/* 미국장 티커 줄 + 뉴스 */
+#ticker{display:flex;gap:12px;overflow-x:auto;white-space:nowrap;font-size:12px;padding:0 4px 8px;scrollbar-width:none}
+#ticker::-webkit-scrollbar{display:none}
+#ticker span b{font-weight:700} #ticker:empty{display:none}
+#news{position:fixed;inset:auto 0 0 0;max-height:70%;overflow:auto;background:var(--bg);z-index:9;display:none;
+  border-top-left-radius:16px;border-top-right-radius:16px;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding:14px 16px 24px}
+#news.open{display:block}
+#news h3{font-size:16px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+#news a{display:block;color:var(--fg);text-decoration:none;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}
+#news a small{display:block;color:var(--sub);font-size:12px;margin-top:3px}
 .tile{position:absolute;border-radius:6px;overflow:hidden;color:#fff;display:flex;flex-direction:column;
   align-items:center;justify-content:center;text-align:center;padding:4px;transition:background-color .6s}
 .tile .n{font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -74,12 +84,15 @@ body.compact{padding:0}
   <div class="meta">
     <button class="chip" id="mode" type="button">오늘 등락</button>
     <button class="chip" id="cashx" type="button" aria-pressed="false">현금 제외</button>
+    <button class="chip" id="newsBtn" type="button">뉴스</button>
     <button class="chip" id="eye" type="button" aria-label="총액 숨기기/보이기">👁</button>
     <button class="chip" id="edit" type="button">편집</button><br>
     <span id="time">&nbsp;</span>
   </div>
 </header>
+<div id="ticker" aria-label="미국장 선물·프리·애프터"></div>
 <div id="map"></div>
+<div id="news" role="dialog" aria-label="관련 뉴스"><h3>관련 뉴스 <button class="chip" id="newsClose" type="button">닫기</button></h3><div id="newsList"></div></div>
 <div class="notice" id="notice"></div>
 
 <div id="editor" role="dialog" aria-label="보유 종목 편집">
@@ -253,7 +266,44 @@ body.compact{padding:0}
       data = { quotes: {}, fx: { KRW: 1 }, updated_at: Date.now() / 1000 };
     }
     render();
+    loadMarket(syms);
     timer = setTimeout(load, 30000);
+  }
+
+  // 미국장: 선물 + 보유·연관 미국 종목의 프리/애프터 등락 (서버 60초 캐시) + 관련 뉴스
+  let market = null;
+  async function loadMarket(syms) {
+    try {
+      const raw = holdings.map(h => String(h.s || "").trim().toUpperCase());
+      const res = await fetch("/api/market?s=" + encodeURIComponent(raw.join(",")), { cache: "no-store" });
+      if (!res.ok) return;
+      market = await res.json();
+      renderMarket();
+    } catch {}
+  }
+  const sessLabel = s => ({ pre: "프리", post: "애프터", regular: "장중", futures: "", closed: "마감" })[s] ?? "";
+  const ago = t => { const m = Math.floor((Date.now() / 1000 - t) / 60);
+    return m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : Math.floor(m / 1440) + "일 전"; };
+  function renderMarket() {
+    if (!market) return;
+    const items = [...market.futures, ...market.stocks];
+    $("ticker").innerHTML = items.map(q => {
+      const c = q.pct > 0 ? "var(--up2)" : q.pct < 0 ? "var(--dn2)" : "var(--sub)";
+      const name = q.session === "futures" ? q.name : q.symbol;
+      const sl = sessLabel(q.session);
+      return `<span>${name}${sl ? " " + sl : ""} <b style="color:${c}">${signed(q.pct, 2)}</b></span>`;
+    }).join("");
+    $("newsList").innerHTML = "";
+    for (const n of market.news) {
+      const a = document.createElement("a");
+      a.href = n.link; a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.textContent = n.title;
+      const sm = document.createElement("small");
+      sm.textContent = `${n.tickers.join(" ")} · ${n.publisher} · ${ago(n.time)}`;
+      a.appendChild(sm);
+      $("newsList").appendChild(a);
+    }
+    $("newsBtn").style.display = market.news.length ? "" : "none";
   }
 
   // ─── 편집 ─────────────────────────────────────────────────
@@ -306,6 +356,8 @@ body.compact{padding:0}
   $("edit").onclick = openEditor;
   $("eye").onclick = () => { hideTotal = !hideTotal; store.set("hide_total", hideTotal); render(); };
   $("cashx").onclick = () => { excludeCash = !excludeCash; store.set("exclude_cash", excludeCash); render(); };
+  $("newsBtn").onclick = () => $("news").classList.add("open");
+  $("newsClose").onclick = () => $("news").classList.remove("open");
   $("add").onclick = () => addRow().querySelector(".s").focus();
   $("save").onclick = () => {
     holdings = readRows();

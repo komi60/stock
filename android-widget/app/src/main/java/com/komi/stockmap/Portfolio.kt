@@ -104,6 +104,10 @@ object Prefs {
     fun excludeCash(c: Context): Boolean = sp(c).getBoolean("exclude_cash", false)
     fun setExcludeCash(c: Context, v: Boolean) = sp(c).edit().putBoolean("exclude_cash", v).apply()
 
+    /** 위젯 위쪽에 미국장 티커 줄 표시 (기본 켬) */
+    fun showTicker(c: Context): Boolean = sp(c).getBoolean("show_ticker", true)
+    fun setShowTicker(c: Context, v: Boolean) = sp(c).edit().putBoolean("show_ticker", v).apply()
+
     fun lastJson(c: Context): String? = sp(c).getString("last_json", null)
     fun setLastJson(c: Context, json: String) = sp(c).edit().putString("last_json", json).apply()
 }

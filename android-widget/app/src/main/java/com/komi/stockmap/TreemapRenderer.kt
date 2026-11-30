@@ -107,7 +107,7 @@ object TreemapRenderer {
     fun render(p: Portfolio?, widthPx: Int, heightPx: Int, density: Float, message: String? = null,
                bgOpacity: Int = 25, tileOpacity: Int = 85,
                outerRadiusPx: Float = 18 * density, innerRadiusPx: Float = 5 * density,
-               hideTotal: Boolean = false): Bitmap {
+               hideTotal: Boolean = false, ticker: List<Pair<String, Double?>>? = null): Bitmap {
         val bmp = Bitmap.createBitmap(max(widthPx, 1), max(heightPx, 1), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val dp = density
@@ -155,9 +155,28 @@ object TreemapRenderer {
         val t = SimpleDateFormat("HH:mm", Locale.KOREA).format(Date(p.updatedAt * 1000))
         c.drawText(message ?: t, widthPx - pad - 34 * dp, pad + 14 * dp, time)
 
+        // 미국장 티커 줄: "S&P선물 +0.41%  나스닥선물 +0.62%  NVDA 애프터 -0.46% …" (넘치면 잘림)
+        var tickerH = 0f
+        if (!ticker.isNullOrEmpty()) {
+            tickerH = 16 * dp
+            val y = pad + headerH + 9 * dp
+            val nameP = Paint(text).apply { textSize = 10.5f * dp; typeface = Typeface.DEFAULT; color = 0xFFD0D5DB.toInt() }
+            val pctP = Paint(nameP).apply { typeface = Typeface.DEFAULT_BOLD }
+            var x = pad + 2 * dp
+            val maxX = widthPx - pad
+            for ((label, v) in ticker) {
+                val pctText = signed(v, 2)
+                val w = nameP.measureText("$label ") + pctP.measureText(pctText)
+                if (x + w > maxX) break
+                c.drawText("$label ", x, y, nameP); x += nameP.measureText("$label ")
+                pctP.color = when { v == null -> 0xFFD0D5DB.toInt(); v > 0 -> 0xFFFF6B74.toInt(); v < 0 -> 0xFF6AA8FF.toInt(); else -> 0xFFD0D5DB.toInt() }
+                c.drawText(pctText, x, y, pctP); x += pctP.measureText(pctText) + 10 * dp
+            }
+        }
+
         // 트리맵
         val gap = 3 * dp
-        val top = pad + headerH
+        val top = pad + headerH + tickerH
         val mapW = widthPx - 2 * pad
         val mapH = heightPx - top - pad
         // 최소 칸 크기 ≈ 48dp × 34dp (이름 + 등락률이 들어가는 정도)

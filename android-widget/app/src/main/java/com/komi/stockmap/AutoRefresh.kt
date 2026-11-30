@@ -69,6 +69,7 @@ object AutoRefresh {
         val json = Net.computePortfolioJson(url, holdings)
         val p = Portfolio.parse(json)
         Prefs.setLastJson(c, json)
+        Market.refresh(c, url, holdings)  // 미국장 프리·애프터 + 뉴스
         sp(c).edit().putLong("last_refresh_at", System.currentTimeMillis()).apply()
         runCatching { Updater.checkIfDue(c) }
         StockMapWidget.drawAll(c)

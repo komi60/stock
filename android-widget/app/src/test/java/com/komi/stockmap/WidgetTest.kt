@@ -238,3 +238,57 @@ class AutoRefreshTest {
         assertTrue(!AutoRefresh.isMarketOpen(kst("2026-11-29T10:00:00")))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class MarketTest {
+    @Test
+    fun parsesMarketAndBuildsTicker() {
+        val json = System.getenv("STOCKMAP_MARKET_JSON")?.let { File(it) }?.takeIf { it.exists() }?.readText()
+            ?: """{"futures":[{"symbol":"ES=F","name":"S&P선물","session":"futures","pct":0.41,"regular_pct":0.41}],
+                  "stocks":[{"symbol":"NVDA","name":"엔비디아","session":"post","pct":-0.46,"regular_pct":0.8}],
+                  "news":[{"title":"t","publisher":"p","time":1,"link":"https://x","tickers":["NVDA"]}],"updated_at":1}"""
+        val m = Market.parse(json)
+        assertTrue(m.futures.isNotEmpty() && m.stocks.isNotEmpty())
+        val t = m.tickerItems()
+        assertEquals("S&P선물", t[0].first)
+        assertTrue(t.any { it.first.startsWith("NVDA") })
+        System.getenv("STOCKMAP_TICKER_OUT")?.let { out ->
+            val p = Portfolio.parse(File(System.getenv("STOCKMAP_SAMPLE_JSON")!!).readText()).withCashMode(Portfolio.CASH_GROUP)
+            val bmp = TreemapRenderer.render(p, 1000, 760, 2.75f, bgOpacity = 25, tileOpacity = 85,
+                outerRadiusPx = 28 * 2.75f, innerRadiusPx = 20 * 2.75f, ticker = t)
+            val shot = Bitmap.createBitmap(1000, 760, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(shot)
+            c.drawPaint(android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(0f, 0f, 1000f, 760f,
+                    0xFF3A7BD5.toInt(), 0xFFF2A65A.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            })
+            c.drawBitmap(bmp, 0f, 0f, null)
+            File(out).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun setupScreenShowsMarketSection() {
+        val f = System.getenv("STOCKMAP_MARKET_JSON")?.let { File(it) }?.takeIf { it.exists() } ?: return
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
+        Prefs.setPageUrl(ctx, "https://example.invalid/p/testtoken123456")
+        Market.save(ctx, f.readText())
+        HoldingsStore.save(ctx, listOf(Holding("NVDA", "엔비디아", 2.0, 100.0)), edited = true)
+        val act = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val found = ArrayList<android.view.View>()
+        act.window.decorView.findViewsWithText(found, "관련 뉴스", android.view.View.FIND_VIEWS_WITH_TEXT)
+        assertEquals(1, found.size)
+        System.getenv("STOCKMAP_MARKETUI_OUT")?.let { out ->
+            val root = act.window.decorView
+            val w = 1233; val h = 2673
+            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, w, h)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bmp))
+            File(out).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+}

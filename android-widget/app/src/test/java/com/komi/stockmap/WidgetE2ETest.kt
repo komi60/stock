@@ -48,7 +48,8 @@ class WidgetE2ETest {
         val before = Prefs.lastJson(ctx)
         act.applyToWidget(showResult = true)
         val end = System.currentTimeMillis() + 30000
-        while (System.currentTimeMillis() < end && Prefs.lastJson(ctx) == before) {
+        // 버튼 작업(시세 + 미국장 받기 → 위젯 다시 그리기)이 끝날 때까지
+        while (System.currentTimeMillis() < end && (act.applying || Prefs.lastJson(ctx) == before)) {
             Thread.sleep(200); ShadowLooper.idleMainLooper()
         }
         ShadowLooper.idleMainLooper()
@@ -57,6 +58,9 @@ class WidgetE2ETest {
         val p = Portfolio.parse(json!!)
         println("E2E: items=${p.items.size} total=${p.totalKrw.toLong()}")
         assertTrue(p.items.isNotEmpty())
+        val market = Market.load(ctx)
+        println("E2E: market futures=${market?.futures?.size} stocks=${market?.stocks?.size} news=${market?.news?.size}")
+        assertTrue("미국장 정보도 받아야 함", (market?.stocks?.size ?: 0) > 0)
 
         // 위젯 RemoteViews 가 실제로 갱신됐는지: 뷰를 펼쳐서 지도 이미지 확인
         val v = shadow.getViewFor(id)
@@ -69,6 +73,7 @@ class WidgetE2ETest {
         println("E2E: status shown = " + act.window.decorView.let { root ->
             val found = ArrayList<android.view.View>(); root.findViewsWithText(found, "반영했어요", android.view.View.FIND_VIEWS_WITH_TEXT)
             (found.firstOrNull() as? android.widget.TextView)?.text })
+        println("E2E: last widget error = " + ctx.getSharedPreferences("stockmap", 0).getString("last_widget_error", null))
         val placeholder = v.findViewById<android.view.View>(R.id.placeholder)
         assertEquals(android.view.View.GONE, placeholder.visibility)
         System.getenv("STOCKMAP_E2E_OUT")?.let { out ->

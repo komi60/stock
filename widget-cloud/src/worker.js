@@ -17,6 +17,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/quotes") return quotes(url, ctx);
+    if (url.pathname === "/api/market") return market(url, ctx);
     if (url.pathname === "/" || url.pathname === "/index.html") return page(PAGE);
     // 개인 전용 주소: /p/<비밀토큰> → 환경변수 PRESETS 에 저장된 보유 종목을 미리 채운 페이지
     const m = url.pathname.match(/^\/p\/([A-Za-z0-9_-]{12,64})\/?$/);
@@ -156,6 +157,95 @@ async function quote(symbol, ctx) {
   } catch {
     return null;
   }
+}
+
+// ─── 미국장: 프리·애프터 추세 + 관련 뉴스 ───────────────────────
+
+// 국내 보유 종목 → 같이 봐야 할 미국 종목
+const US_RELATED = {
+  "005930": ["MU"], "000660": ["MU"],  // 메모리: 마이크론
+  "373220": ["TSLA"],                   // 2차전지: 테슬라
+  "0101N0": ["VRT"],                    // AI 전력 인프라: 버티브
+};
+const US_NAMES = { NVDA: "엔비디아", TSLA: "테슬라", MU: "마이크론", VRT: "버티브", QQQ: "QQQ", SCHD: "SCHD",
+  SPCX: "스페이스X", MSFT: "마이크로소프트", META: "메타", AAPL: "애플", AVGO: "브로드컴", AMD: "AMD" };
+const FUTURES = [["ES=F", "S&P선물"], ["NQ=F", "나스닥선물"]];
+
+async function cachedJson(target, seconds, ctx) {
+  const cache = caches.default;
+  const key = new Request(target);
+  let res = await cache.match(key);
+  if (!res) {
+    const up = await fetch(target, { headers: { "user-agent": "Mozilla/5.0 (stock-widget)" } });
+    if (!up.ok) return null;
+    res = new Response(up.body, up);
+    res.headers.set("cache-control", `public, max-age=${seconds}`);
+    ctx.waitUntil(cache.put(key, res.clone()));
+  }
+  try { return await res.json(); } catch { return null; }
+}
+
+/** 미국 종목의 지금 세션(프리/정규/애프터)과 등락. 정규장 밖이면 시간외 마지막 체결 기준 */
+async function usSession(symbol, ctx) {
+  const d = await cachedJson(`${YAHOO}${encodeURIComponent(symbol)}?range=1d&interval=5m&includePrePost=true`, 60, ctx);
+  const r = d && d.chart && d.chart.result && d.chart.result[0];
+  if (!r) return null;
+  const m = r.meta, tp = m.currentTradingPeriod || {};
+  const ts = r.timestamp || [], cl = (r.indicators.quote[0] || {}).close || [];
+  const reg = m.regularMarketPrice, prev = m.chartPreviousClose ?? m.previousClose;
+  const now = Date.now() / 1000;
+  let last = null;
+  for (let i = ts.length - 1; i >= 0; i--) if (cl[i] != null) { last = [ts[i], cl[i]]; break; }
+  const inR = p => p && now >= p.start && now < p.end;
+  let session = "closed", price = reg, base = prev;
+  if (symbol.endsWith("=F")) {
+    session = "futures"; price = reg; base = prev;
+  } else if (inR(tp.regular)) {
+    session = "regular"; price = last ? last[1] : reg; base = prev;
+  } else if (inR(tp.pre)) {
+    session = "pre"; price = last && last[0] >= tp.pre.start ? last[1] : reg; base = reg;
+  } else if (last && tp.regular && last[0] >= tp.regular.end) {
+    session = "post"; price = last[1]; base = reg;  // 애프터(장 마감 후 마지막 시간외 체결)
+  }
+  return {
+    symbol, name: US_NAMES[symbol] || FUTURES.find(f => f[0] === symbol)?.[1] || symbol,
+    session, price, regular_price: reg,
+    regular_pct: reg != null && prev ? (reg - prev) / prev * 100 : null,
+    pct: price != null && base ? (price - base) / base * 100 : null,
+    time: last ? last[0] : m.regularMarketTime,
+  };
+}
+
+async function usNews(symbols, ctx) {
+  const lists = await Promise.all(symbols.map(s =>
+    cachedJson(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(s)}&quotesCount=0&newsCount=4`, 600, ctx)));
+  const seen = new Set(), out = [];
+  lists.forEach((d, i) => (d && d.news || []).forEach(n => {
+    if (!n.title || seen.has(n.title)) return;
+    seen.add(n.title);
+    const rel = (n.relatedTickers || []).filter(t => symbols.includes(t));
+    out.push({ title: n.title, publisher: n.publisher, time: n.providerPublishTime, link: n.link,
+      tickers: rel.length ? rel : [symbols[i]] });
+  }));
+  return out.sort((a, b) => b.time - a.time).slice(0, 12);
+}
+
+/** /api/market?s=<보유 종목 코드들> → 선물·관련 미국 종목 세션 등락 + 뉴스 */
+async function market(url, ctx) {
+  const held = (url.searchParams.get("s") || "").split(",").map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, 60);
+  const us = new Set();
+  for (const s of held) {
+    if (/^[A-Z]{1,5}$/.test(s) && s !== "KRW") us.add(s);       // 직접 보유한 미국 종목
+    (US_RELATED[s] || []).forEach(t => us.add(t));                // 국내 종목과 연관된 미국 종목
+  }
+  const tickers = [...us].slice(0, 12);
+  const [fut, stocks, news] = await Promise.all([
+    Promise.all(FUTURES.map(f => usSession(f[0], ctx))),
+    Promise.all(tickers.map(t => usSession(t, ctx))),
+    usNews(tickers.filter(t => !["QQQ", "SCHD"].includes(t)).slice(0, 8), ctx),
+  ]);
+  return json({ futures: fut.filter(Boolean), stocks: stocks.filter(Boolean), news,
+    updated_at: Math.floor(Date.now() / 1000) });
 }
 
 function json(body, status = 200) {

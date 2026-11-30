@@ -147,11 +147,13 @@ class StockMapWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.placeholder,
                     if (noUrl) "앱을 열어 내 주소를 넣어 주세요" else (message ?: "불러오는 중…"))
                 views.setImageViewBitmap(R.id.map, TreemapRenderer.render(null, wPx, hPx, d, "",
-                    Prefs.bgOpacity(context), Prefs.tileOpacity(context), outerR, innerR, Prefs.hideTotal(context)))
+                    Prefs.bgOpacity(context), Prefs.tileOpacity(context), outerR, innerR, Prefs.hideTotal(context),
+                    if (Prefs.showTicker(context)) Market.load(context)?.tickerItems() else null))
             } else {
                 views.setViewVisibility(R.id.placeholder, View.GONE)
                 views.setImageViewBitmap(R.id.map, TreemapRenderer.render(portfolio, wPx, hPx, d, note,
-                    Prefs.bgOpacity(context), Prefs.tileOpacity(context), outerR, innerR, Prefs.hideTotal(context)))
+                    Prefs.bgOpacity(context), Prefs.tileOpacity(context), outerR, innerR, Prefs.hideTotal(context),
+                    if (Prefs.showTicker(context)) Market.load(context)?.tickerItems() else null))
             }
 
             // 지도 누르면 앱 열기, 오른쪽 위 버튼은 즉시 새로고침
