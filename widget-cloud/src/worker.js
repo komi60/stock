@@ -216,18 +216,113 @@ async function usSession(symbol, ctx) {
   };
 }
 
+// ─── 뉴스: Yahoo + Google News(영문 여러 매체) + Google News 한국어 ─────────────
+
+const memo = new Map();  // 간단한 메모리 캐시 (키 → [만료, 값])
+async function memoize(key, seconds, fn) {
+  const hit = memo.get(key);
+  if (hit && hit[0] > Date.now()) return hit[1];
+  const v = await fn();
+  if (v != null) memo.set(key, [Date.now() + seconds * 1000, v]);
+  if (memo.size > 500) memo.delete(memo.keys().next().value);
+  return v ?? (hit ? hit[1] : null);
+}
+
+const unesc = t => t.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+  .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'");
+
+/** Google News RSS 검색 (lang: en/ko) → [{title, publisher, time, link, lang}] */
+async function googleNews(query, lang) {
+  const loc = lang === "ko" ? "hl=ko&gl=KR&ceid=KR:ko" : "hl=en-US&gl=US&ceid=US:en";
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&${loc}`;
+  return memoize("gn:" + url, 900, async () => {
+    try {
+      const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (stock-widget)" } });
+      if (!res.ok) return null;
+      const xml = await res.text();
+      return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 12).map(m => {
+        const it = m[1];
+        const g = re => { const x = it.match(re); return x ? unesc(x[1]).trim() : ""; };
+        const publisher = g(/<source[^>]*>([\s\S]*?)<\/source>/);
+        let title = g(/<title>([\s\S]*?)<\/title>/);
+        if (publisher && title.endsWith(" - " + publisher)) title = title.slice(0, -(publisher.length + 3));
+        return { title, publisher, link: g(/<link>([\s\S]*?)<\/link>/),
+          time: Math.floor(Date.parse(g(/<pubDate>([\s\S]*?)<\/pubDate>/)) / 1000) || 0, lang };
+      }).filter(n => n.title);
+    } catch { return null; }
+  });
+}
+
+const KO_NAMES = { NVDA: "엔비디아", TSLA: "테슬라", MU: "마이크론", VRT: "버티브", SPCX: "스페이스X", MSFT: "마이크로소프트",
+  META: "메타", AAPL: "애플", AVGO: "브로드컴", AMD: "AMD" };
+const titleKey = t => t.toLowerCase().replace(/[^a-z0-9가-힣]+/g, " ").trim().slice(0, 70);
+
 async function usNews(symbols, ctx) {
-  const lists = await Promise.all(symbols.map(s =>
-    cachedJson(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(s)}&quotesCount=0&newsCount=4`, 600, ctx)));
+  const tick = symbols.filter(t => !["QQQ", "SCHD"].includes(t)).slice(0, 8);
+  const jobs = [];
+  // 1) Yahoo 종목 뉴스  2) Google News 영문 (Reuters·Bloomberg·CNBC·WSJ 등 여러 매체)  3) 한국어 기사
+  for (const t of tick) {
+    jobs.push(cachedJson(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(t)}&quotesCount=0&newsCount=4`, 600, ctx)
+      .then(d => (d && d.news || []).map(n => ({ title: n.title, publisher: n.publisher, time: n.providerPublishTime,
+        link: n.link, lang: "en", tickers: (n.relatedTickers || []).filter(x => tick.includes(x)), _t: t }))));
+    jobs.push(googleNews(`${t} stock when:2d`, "en").then(l => (l || []).slice(0, 5).map(n => ({ ...n, _t: t }))));
+    if (KO_NAMES[t]) jobs.push(googleNews(`${KO_NAMES[t]} 주가 when:2d`, "ko").then(l => (l || []).slice(0, 4).map(n => ({ ...n, _t: t }))));
+  }
+  // 시장 전반 (미국 증시 정리)
+  jobs.push(googleNews("stock market today when:1d", "en").then(l => (l || []).slice(0, 4).map(n => ({ ...n, _t: "시장" }))));
+  jobs.push(googleNews("뉴욕증시 when:1d", "ko").then(l => (l || []).slice(0, 4).map(n => ({ ...n, _t: "시장" }))));
+  const all = (await Promise.all(jobs)).flat();
   const seen = new Set(), out = [];
-  lists.forEach((d, i) => (d && d.news || []).forEach(n => {
-    if (!n.title || seen.has(n.title)) return;
-    seen.add(n.title);
-    const rel = (n.relatedTickers || []).filter(t => symbols.includes(t));
-    out.push({ title: n.title, publisher: n.publisher, time: n.providerPublishTime, link: n.link,
-      tickers: rel.length ? rel : [symbols[i]] });
-  }));
-  return out.sort((a, b) => b.time - a.time).slice(0, 12);
+  for (const n of all.sort((a, b) => b.time - a.time)) {
+    const k = titleKey(n.title || "");
+    if (!n.title || seen.has(k) || /Stock Price, News, Quote|\b(call|put) \(/i.test(n.title)) continue;
+    seen.add(k);
+    const tickers = n.tickers && n.tickers.length ? n.tickers : [n._t];
+    out.push({ title: n.title, publisher: n.publisher, time: n.time, link: n.link, lang: n.lang, tickers });
+  }
+  const ko = out.filter(n => n.lang === "ko").slice(0, 12), en = out.filter(n => n.lang === "en").slice(0, 16);
+  return [...ko, ...en].sort((a, b) => b.time - a.time);
+}
+
+// ─── 주요 일정: 실적 발표·배당락·배당 지급 (Yahoo, 세션 쿠키+crumb 필요) ─────────────
+
+async function yahooCrumb() {
+  return memoize("crumb", 6 * 3600, async () => {
+    try {
+      const r1 = await fetch("https://fc.yahoo.com", { redirect: "manual", headers: { "user-agent": "Mozilla/5.0" } });
+      const raw = (r1.headers.getSetCookie ? r1.headers.getSetCookie() : [r1.headers.get("set-cookie") || ""]).join("; ");
+      const cookie = (raw.match(/A3=[^;]+/) || [])[0];
+      if (!cookie) return null;
+      const r2 = await fetch("https://query2.finance.yahoo.com/v1/test/getcrumb", { headers: { cookie, "user-agent": "Mozilla/5.0" } });
+      const crumb = (await r2.text()).trim();
+      return crumb && !crumb.includes("<") ? { cookie, crumb } : null;
+    } catch { return null; }
+  });
+}
+
+async function usEvents(symbols) {
+  const auth = await yahooCrumb();
+  if (!auth) return [];
+  const now = Date.now() / 1000;
+  const per = await Promise.all(symbols.map(t => memoize("ev:" + t, 6 * 3600, async () => {
+    try {
+      const r = await fetch(`https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(t)}?modules=calendarEvents&crumb=${encodeURIComponent(auth.crumb)}`,
+        { headers: { cookie: auth.cookie, "user-agent": "Mozilla/5.0" } });
+      const d = await r.json();
+      const c = (((d.quoteSummary || {}).result || [])[0] || {}).calendarEvents || {};
+      const ev = [];
+      for (const e of (c.earnings || {}).earningsDate || []) ev.push({ symbol: t, type: "earnings", time: e.raw });
+      if (c.exDividendDate && c.exDividendDate.raw) ev.push({ symbol: t, type: "ex_dividend", time: c.exDividendDate.raw });
+      if (c.dividendDate && c.dividendDate.raw) ev.push({ symbol: t, type: "dividend", time: c.dividendDate.raw });
+      return ev;
+    } catch { return null; }
+  })));
+  // 최근 3일 ~ 앞으로 60일, 날짜순, 같은 날 같은 종류 중복 제거
+  const seen = new Set();
+  return per.flat().filter(Boolean).filter(e => e.time >= now - 3 * 86400 && e.time <= now + 60 * 86400)
+    .filter(e => { const k = e.symbol + e.type + Math.floor(e.time / 86400); if (seen.has(k)) return false; seen.add(k); return true; })
+    .map(e => ({ ...e, name: US_NAMES[e.symbol] || e.symbol }))
+    .sort((a, b) => a.time - b.time).slice(0, 12);
 }
 
 /** /api/market?s=<보유 종목 코드들> → 선물·관련 미국 종목 세션 등락 + 뉴스 */
@@ -239,12 +334,27 @@ async function market(url, ctx) {
     (US_RELATED[s] || []).forEach(t => us.add(t));                // 국내 종목과 연관된 미국 종목
   }
   const tickers = [...us].slice(0, 12);
-  const [fut, stocks, news] = await Promise.all([
+  const [fut, stocks, news, events] = await Promise.all([
     Promise.all(FUTURES.map(f => usSession(f[0], ctx))),
     Promise.all(tickers.map(t => usSession(t, ctx))),
-    usNews(tickers.filter(t => !["QQQ", "SCHD"].includes(t)).slice(0, 8), ctx),
+    usNews(tickers, ctx),
+    usEvents(tickers),
   ]);
-  return json({ futures: fut.filter(Boolean), stocks: stocks.filter(Boolean), news,
+  // 주요 이슈: 종목마다 가장 최근 헤드라인 (한국어 우선) → "왜 움직였나" 를 한 줄로
+  // 종목별 이슈: 그 종목만 다룬 기사 우선, 한글 우선, 다른 종목에 이미 쓴 기사는 피함
+  const used = new Set();
+  const issueOf = t => {
+    const c = news.filter(n => n.tickers.includes(t) && !used.has(n.link));
+    const pick = c.find(n => n.lang === "ko" && n.tickers.length === 1) || c.find(n => n.tickers.length === 1)
+      || c.find(n => n.lang === "ko") || c[0] || null;
+    if (pick) used.add(pick.link);
+    return pick;
+  };
+  const withIssue = stocks.filter(Boolean).map(q => {
+    const n = issueOf(q.symbol);
+    return { ...q, issue: n ? { title: n.title, publisher: n.publisher, time: n.time, link: n.link, lang: n.lang } : null };
+  });
+  return json({ futures: fut.filter(Boolean), stocks: withIssue, news, events,
     updated_at: Math.floor(Date.now() / 1000) });
 }
 

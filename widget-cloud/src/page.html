@@ -43,6 +43,11 @@ header{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;p
 #news h3{font-size:16px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
 #news a{display:block;color:var(--fg);text-decoration:none;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}
 #news a small{display:block;color:var(--sub);font-size:12px;margin-top:3px}
+#news .tabs{display:flex;gap:6px;margin:4px 0 6px} #news .tabs .on{background:var(--fg);color:var(--bg)}
+#news h4{font-size:13px;color:var(--sub);margin:12px 0 2px}
+#news .ev{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+#news .ev b{font-variant-numeric:tabular-nums} #news .ev b.soon{color:#E08A00}
+#news .iss{font-size:13px;padding:8px 0;border-bottom:1px solid var(--line)} #news .iss a{display:inline;border:0;padding:0;font-size:13px}
 .tile{position:absolute;border-radius:6px;overflow:hidden;color:#fff;display:flex;flex-direction:column;
   align-items:center;justify-content:center;text-align:center;padding:4px;transition:background-color .6s}
 .tile .n{font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -84,7 +89,7 @@ body.compact{padding:0}
   <div class="meta">
     <button class="chip" id="mode" type="button">오늘 등락</button>
     <button class="chip" id="cashx" type="button" aria-pressed="false">현금 제외</button>
-    <button class="chip" id="newsBtn" type="button">뉴스</button>
+    <button class="chip" id="newsBtn" type="button">뉴스·일정</button>
     <button class="chip" id="eye" type="button" aria-label="총액 숨기기/보이기">👁</button>
     <button class="chip" id="edit" type="button">편집</button><br>
     <span id="time">&nbsp;</span>
@@ -92,7 +97,7 @@ body.compact{padding:0}
 </header>
 <div id="ticker" aria-label="미국장 선물·프리·애프터"></div>
 <div id="map"></div>
-<div id="news" role="dialog" aria-label="관련 뉴스"><h3>관련 뉴스 <button class="chip" id="newsClose" type="button">닫기</button></h3><div id="newsList"></div></div>
+<div id="news" role="dialog" aria-label="미국장 일정·뉴스"><h3>일정 · 이슈 · 뉴스 <button class="chip" id="newsClose" type="button">닫기</button></h3><div id="newsList"></div></div>
 <div class="notice" id="notice"></div>
 
 <div id="editor" role="dialog" aria-label="보유 종목 편집">
@@ -293,17 +298,59 @@ body.compact{padding:0}
       const sl = sessLabel(q.session);
       return `<span>${name}${sl ? " " + sl : ""} <b style="color:${c}">${signed(q.pct, 2)}</b></span>`;
     }).join("");
-    $("newsList").innerHTML = "";
-    for (const n of market.news) {
-      const a = document.createElement("a");
-      a.href = n.link; a.target = "_blank"; a.rel = "noopener noreferrer";
-      a.textContent = n.title;
-      const sm = document.createElement("small");
-      sm.textContent = `${n.tickers.join(" ")} · ${n.publisher} · ${ago(n.time)}`;
-      a.appendChild(sm);
-      $("newsList").appendChild(a);
+    // 7일 안 일정은 티커 줄 끝에
+    const evs = market.events || [];
+    for (const e of evs) { const d = dday(e.time); if (d >= 0 && d <= 7)
+      $("ticker").insertAdjacentHTML("beforeend", `<span>📅${e.symbol} ${EV_SHORT[e.type] || e.type} <b>${ddayText(d)}</b></span>`); }
+    renderNews();
+    $("newsBtn").style.display = (market.news.length || evs.length) ? "" : "none";
+  }
+  const EV_LABEL = { earnings: "실적 발표", ex_dividend: "배당락", dividend: "배당 지급" };
+  const EV_SHORT = { earnings: "실적", ex_dividend: "배당락", dividend: "배당" };
+  const dday = t => { const k = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    const e = new Date(t * 1000).toISOString().slice(0, 10); return Math.round((Date.parse(e) - Date.parse(k)) / 86400e3); };
+  const ddayText = d => d === 0 ? "D-day" : d > 0 ? "D-" + d : "D+" + (-d);
+  let newsTab = "all";
+  function link(n) {
+    const a = document.createElement("a");
+    a.href = n.link; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.textContent = n.title;
+    return a;
+  }
+  function renderNews() {
+    const box = $("newsList"); box.innerHTML = "";
+    const evs = market.events || [];
+    if (evs.length) {
+      box.insertAdjacentHTML("beforeend", "<h4>주요 일정 · 실적·배당 (미국 현지 날짜)</h4>");
+      for (const e of evs.slice(0, 8)) {
+        const d = dday(e.time), dt = new Date(e.time * 1000);
+        const row = document.createElement("div"); row.className = "ev";
+        row.innerHTML = `<span></span><b class="${d >= 0 && d <= 7 ? "soon" : ""}">${ddayText(d)}</b>`;
+        row.firstChild.textContent = `${e.name} ${EV_LABEL[e.type] || e.type} · ${dt.getUTCMonth() + 1}/${dt.getUTCDate()}`;
+        box.appendChild(row);
+      }
     }
-    $("newsBtn").style.display = market.news.length ? "" : "none";
+    const iss = market.stocks.filter(q => q.issue);
+    if (iss.length) {
+      box.insertAdjacentHTML("beforeend", "<h4>종목별 이슈 · 최신 헤드라인</h4>");
+      for (const q of iss) {
+        const row = document.createElement("div"); row.className = "iss";
+        const b = document.createElement("b"); b.textContent = `${q.name} ${signed(q.pct, 2)} `;
+        b.style.color = q.pct > 0 ? "var(--up2)" : q.pct < 0 ? "var(--dn2)" : "";
+        row.append(b, link(q.issue)); box.appendChild(row);
+      }
+    }
+    const ko = market.news.filter(n => n.lang === "ko"), en = market.news.filter(n => n.lang !== "ko");
+    box.insertAdjacentHTML("beforeend", `<h4>관련 뉴스</h4><div class="tabs">` +
+      [["all", "전체 " + market.news.length], ["ko", "한글 " + ko.length], ["en", "영문 " + en.length]]
+        .map(([k, t]) => `<button type="button" class="chip${k === newsTab ? " on" : ""}" data-t="${k}">${t}</button>`).join("") + "</div>");
+    box.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { newsTab = b.dataset.t; renderNews(); });
+    for (const n of (newsTab === "ko" ? ko : newsTab === "en" ? en : market.news)) {
+      const a = link(n);
+      const sm = document.createElement("small");
+      sm.textContent = `${n.lang === "ko" ? "한글" : "EN"} · ${n.tickers.join(" ")} · ${n.publisher} · ${ago(n.time)}`;
+      a.appendChild(sm); box.appendChild(a);
+    }
   }
 
   // ─── 편집 ─────────────────────────────────────────────────

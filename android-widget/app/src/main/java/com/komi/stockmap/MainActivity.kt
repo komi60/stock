@@ -297,28 +297,74 @@ class MainActivity : Activity() {
                     pctColor(q.pct)?.let { setTextColor(it) }; typeface = Typeface.DEFAULT_BOLD
                 }
             })
+            q.issue?.let { iss ->  // 주요 이슈: 이 종목의 최신 헤드라인 (Toss 'AI 시그널'처럼 왜 움직였는지 단서)
+                box.addView(label("💬 ${iss.title}", 12.5f, alpha = 0.8f).apply {
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(dp(16), 0, dp(16), dp(10))
+                    isClickable = true
+                    setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(iss.link))) } }
+                })
+            }
         }
         content.addView(box)
 
-        if (m.news.isNotEmpty()) {
-            content.addView(sectionHeader("관련 뉴스", "영문 · 누르면 원문"))
-            val nb = card().apply { setPadding(0, dp(4), 0, dp(4)) }
-            m.news.take(8).forEachIndexed { n, item ->
-                if (n > 0) nb.addView(divider())
-                nb.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(16), dp(10), dp(16), dp(10))
-                    val tv = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
-                    setBackgroundResource(tv.resourceId)
-                    isClickable = true
-                    setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) } }
-                    addView(label(item.title, 14f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
-                    addView(label("${item.tickers.joinToString(" ")} · ${item.publisher} · ${ago(item.time)}", 12f, alpha = 0.55f)
-                        .apply { setPadding(0, dp(3), 0, 0) })
+        // 주요 일정 (Stock Events 방식: 실적·배당락·배당 지급, D-day)
+        if (m.events.isNotEmpty()) {
+            content.addView(sectionHeader("주요 일정", "실적·배당 · 미국 현지 날짜"))
+            val eb = card().apply { setPadding(0, dp(4), 0, dp(4)) }
+            m.events.take(8).forEachIndexed { n, ev ->
+                if (n > 0) eb.addView(divider())
+                val date = java.time.Instant.ofEpochSecond(ev.time).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                val soon = ev.dDay() in 0..7
+                eb.addView(row("${ev.name} ${ev.typeLabel}", "${ev.symbol} · ${date.monthValue}월 ${date.dayOfMonth}일 (${date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.KOREAN)})",
+                    ev.dDayText(), "", null) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://finance.yahoo.com/quote/${Uri.encode(ev.symbol)}")))
+                }.also { r ->
+                    ((r.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).apply {
+                        typeface = Typeface.DEFAULT_BOLD; if (soon) setTextColor(0xFFE08A00.toInt())
+                    }
                 })
             }
+            content.addView(eb)
+        }
+
+        if (m.news.isNotEmpty()) {
+            val ko = m.news.filter { it.lang == "ko" }; val en = m.news.filter { it.lang != "ko" }
+            content.addView(sectionHeader("관련 뉴스", "한글 ${ko.size} · 영문 ${en.size} · 누르면 원문"))
+            val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(6)) }
+            val nb = card().apply { setPadding(0, dp(4), 0, dp(4)) }
+            fun fill(list: List<UsNews>) {
+                nb.removeAllViews()
+                list.take(10).forEachIndexed { n, item -> if (n > 0) nb.addView(divider()); nb.addView(newsRow(item)) }
+                if (list.isEmpty()) nb.addView(label("기사가 없어요", 13f, alpha = 0.55f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)) })
+            }
+            val opts = listOf("전체" to m.news, "한글" to ko, "영문" to en)
+            val chips = mutableListOf<TextView>()
+            opts.forEachIndexed { i, (t, list) ->
+                val c = toggleChip(t, i == newsTab) { }
+                c.setOnClickListener { newsTab = i; chips.forEachIndexed { j, x -> styleChip(x, j == i) }; fill(list) }
+                chips += c
+                tabs.addView(c, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
+            }
+            content.addView(tabs)
+            fill(opts[newsTab.coerceIn(0, 2)].second)
             content.addView(nb)
         }
+    }
+
+    private var newsTab = 0
+
+    private fun newsRow(item: UsNews) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        val tv = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+        setBackgroundResource(tv.resourceId)
+        isClickable = true
+        setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) } }
+        addView(label(item.title, 14f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        val tag = if (item.lang == "ko") "한글" else "EN"
+        addView(label("$tag · ${item.tickers.joinToString(" ")} · ${item.publisher} · ${ago(item.time)}", 12f, alpha = 0.55f)
+            .apply { setPadding(0, dp(3), 0, 0) })
     }
 
     private fun stockRow(index: Int, h: Holding, v: Item?, hide: Boolean) = row(
@@ -565,13 +611,17 @@ class MainActivity : Activity() {
     private fun toggleChip(text: String, on: Boolean, onClick: () -> Unit) = TextView(this).apply {
         this.text = text; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
         setPadding(dp(12), dp(6), dp(12), dp(6))
-        setTextColor(if (on) Color.WHITE else 0xFF3182F6.toInt())
-        background = GradientDrawable().apply {
+        styleChip(this, on)
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun styleChip(v: TextView, on: Boolean) {
+        v.setTextColor(if (on) Color.WHITE else 0xFF3182F6.toInt())
+        v.background = GradientDrawable().apply {
             cornerRadius = dp(14).toFloat(); setColor(if (on) 0xFF3182F6.toInt() else 0x1A3182F6)
         }
-        isClickable = true
-        contentDescription = "현금·예금 제외 ${if (on) "켜짐" else "꺼짐"}"
-        setOnClickListener { onClick() }
+        v.contentDescription = "${v.text} ${if (on) "켜짐" else "꺼짐"}"
     }
 
     private fun pill(text: String, onClick: () -> Unit) = Button(this).apply {

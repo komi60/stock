@@ -268,6 +268,24 @@ class MarketTest {
     }
 
     @Test
+    fun parsesEventsIssuesAndLanguages() {
+        val now = 1_764_460_800L  // 2025-11-30 00:00 UTC (한국 09:00)
+        val json = """{"futures":[],"stocks":[{"symbol":"NVDA","name":"엔비디아","session":"regular","pct":1.0,"regular_pct":1.0,
+              "issue":{"title":"엔비디아 급등","publisher":"연합","time":1,"link":"https://k","lang":"ko"}}],
+            "news":[{"title":"a","publisher":"p","time":2,"link":"https://a","tickers":["NVDA"],"lang":"ko"},
+                    {"title":"b","publisher":"Reuters","time":1,"link":"https://b","tickers":["NVDA"]}],
+            "events":[{"symbol":"NVDA","name":"엔비디아","type":"ex_dividend","time":${now + 2 * 86400}},
+                      {"symbol":"MU","name":"마이크론","type":"earnings","time":${now + 30 * 86400}}],"updated_at":1}"""
+        val m = Market.parse(json)
+        assertEquals("엔비디아 급등", m.stocks[0].issue?.title)
+        assertEquals(listOf("ko", "en"), m.news.map { it.lang })
+        assertEquals(2, m.events.size)
+        assertEquals("D-2", m.events[0].dDayText(now))
+        assertEquals("배당락", m.events[0].typeLabel)
+        assertEquals(listOf("NVDA"), m.upcoming(7, now).map { it.symbol })  // 30일 뒤 실적은 위젯 줄에 안 붙음
+    }
+
+    @Test
     @org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun setupScreenShowsMarketSection() {
         val f = System.getenv("STOCKMAP_MARKET_JSON")?.let { File(it) }?.takeIf { it.exists() } ?: return
@@ -280,9 +298,13 @@ class MarketTest {
         val found = ArrayList<android.view.View>()
         act.window.decorView.findViewsWithText(found, "관련 뉴스", android.view.View.FIND_VIEWS_WITH_TEXT)
         assertEquals(1, found.size)
+        if (Market.parse(f.readText()).events.isNotEmpty()) {
+            found.clear(); act.window.decorView.findViewsWithText(found, "주요 일정", android.view.View.FIND_VIEWS_WITH_TEXT)
+            assertEquals(1, found.size)
+        }
         System.getenv("STOCKMAP_MARKETUI_OUT")?.let { out ->
             val root = act.window.decorView
-            val w = 1233; val h = 2673
+            val w = 1233; val h = (System.getenv("STOCKMAP_SHOT_H") ?: "2673").toInt()
             root.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
             root.layout(0, 0, w, h)

@@ -165,10 +165,14 @@ object TreemapRenderer {
             var x = pad + 2 * dp
             val maxX = widthPx - pad
             for ((label, v) in ticker) {
-                val pctText = signed(v, 2)
+                val event = label.startsWith("📅")  // 일정: 등락률 없이 글자만 (주황)
+                val pctText = if (event) "" else signed(v, 2)
                 val w = nameP.measureText("$label ") + pctP.measureText(pctText)
                 if (x + w > maxX) break
+                val nc = nameP.color
+                if (event) nameP.color = 0xFFFFB84D.toInt()
                 c.drawText("$label ", x, y, nameP); x += nameP.measureText("$label ")
+                nameP.color = nc
                 pctP.color = when { v == null -> 0xFFD0D5DB.toInt(); v > 0 -> 0xFFFF6B74.toInt(); v < 0 -> 0xFF6AA8FF.toInt(); else -> 0xFFD0D5DB.toInt() }
                 c.drawText(pctText, x, y, pctP); x += pctP.measureText(pctText) + 10 * dp
             }
