@@ -155,6 +155,10 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .ropt.right{border-color:var(--good);background:var(--good-soft);box-shadow:0 4px 0 var(--good);color:var(--good)}
 .ropt.wrong{border-color:var(--bad);background:var(--bad-soft);box-shadow:0 4px 0 var(--bad);color:var(--bad)}
 .ropts.locked .ropt{pointer-events:none}
+.meanbox{flex:1;min-height:110px;display:flex;align-items:center;justify-content:center;gap:18px;padding:6px 0 2px}
+.meanbox .me{font-size:84px;line-height:1}
+.meanbox small{display:block;font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.06em}
+.meanbox b{font-size:32px;font-weight:900;letter-spacing:-.02em}
 .fbk .mean{font-size:12.5px;color:var(--muted);font-weight:600;margin-left:6px}
 .fbk .wi small{color:var(--muted);font-weight:600}
 .wi{display:inline-flex;align-items:center;gap:6px;background:var(--glow);border-radius:10px;padding:3px 8px 3px 3px;color:var(--ink);font-weight:700;font-size:13px}
@@ -432,6 +436,7 @@ function renderGame(){
     <div class="hintrow" id="hintrow">${c.hints.map(letterChip).join('')}</div>
     <div class="wtimer"><i></i></div>
   </div>
+  <div class="meanbox pop"><span class="me">${c.e}</span><span><small>뜻</small><b>${c.m}</b></span></div>
   <div id="fb"></div>
   <div class="ropts" id="ropts">${c.opts.map(o=>`<button class="ropt" data-act="opt" data-v="${o}">${o}</button>`).join('')}</div>
   <button class="btn line block" data-act="hint">💡 그림 힌트 <span style="font-size:13px;color:var(--muted)">-50점</span></button>`;
@@ -452,11 +457,11 @@ function judge(choice){
     G.combo++;const left=Math.max(0,G.lv.time-(performance.now()-c.t0)/1000);
     const pts=Math.round((100*G.lv.len+left*10)*Math.min(3,1+.5*(G.combo-1)));
     G.score+=pts;G.res[G.i]=1;G.got.push(c.w);sfx('ok');
-    $('fb').innerHTML=`<div class="fbk ok pop">정답! <span class="kana">${c.w}</span> = ${c.ans} · +${pts}점 <span class="mean">뜻: ${c.e} ${c.m}</span></div>`;
+    $('fb').innerHTML=`<div class="fbk ok pop">정답! <span class="kana">${c.w}</span> = ${c.ans} · +${pts}점</div>`;
     setTimeout(()=>{G.i++;nextWord()},1500);
   }else{
     G.combo=0;G.hearts--;G.res[G.i]=0;sfx('no');
-    $('fb').innerHTML=`<div class="fbk no pop"><span><b>${choice===null?'시간 초과!':'아쉬워요'}</b> <span class="kana">${c.w}</span> = <b>${c.ans}</b> <span class="mean">뜻: ${c.e} ${c.m}</span>
+    $('fb').innerHTML=`<div class="fbk no pop"><span><b>${choice===null?'시간 초과!':'아쉬워요'}</b> <span class="kana">${c.w}</span> = <b>${c.ans}</b>
       <span class="why">${[...new Set([...c.w.replace(/\s/g,'')])].map(letterChip).join('')}</span></span></div>`;
     setTimeout(()=>{G.i++;nextWord()},3200);
   }
