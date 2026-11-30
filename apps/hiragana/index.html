@@ -1,4 +1,4 @@
-<title>히라가나 그림사전</title>
+<title>히라가나 학습</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -333,7 +333,7 @@ function renderHome(){
   const seen=Object.keys(S.seen).length;
   $('vHome').innerHTML=`
   <div class="hero"><span class="stars-total">⭐ ${totalStars()} / 9</span>
-    <small>그림으로 외우는</small><h1>히라가나 읽기 게임</h1>
+    <small>그림으로 외우는</small><h1>히라가나 학습</h1>
     <p>그림 카드로 46자를 익히고, 2글자부터 4글자 단어까지 읽어 보세요.</p></div>
   <div class="sec">1단계 · 기본학습</div>
   <button class="stage" data-act="learn">
@@ -477,14 +477,14 @@ function endLevel(){
 
 /* =============== 결과 · 자랑하기 =============== */
 function bragText(){const r=G.result,lv=G.lv;
-  return `🎌 히라가나 읽기 게임\nLv.${lv.n} ${lv.name} ${r.cleared?'클리어!':'도전 중!'} ${'⭐'.repeat(r.stars)}\n점수 ${G.score.toLocaleString()}점${G.got.length?` · 읽은 단어 ${G.got.join(' ')}`:''}\n그림으로 외우니까 진짜 쉬워요. 너도 도전해 봐! 👉 ${SHARE_URL}`}
+  return `🎌 히라가나 학습\nLv.${lv.n} ${lv.name} ${r.cleared?'클리어!':'도전 중!'} ${'⭐'.repeat(r.stars)}\n점수 ${G.score.toLocaleString()}점${G.got.length?` · 읽은 단어 ${G.got.join(' ')}`:''}\n그림으로 외우니까 진짜 쉬워요. 너도 도전해 봐! 👉 ${SHARE_URL}`}
 async function drawBrag(){
   try{await document.fonts.ready}catch(e){}
   const cv=document.createElement('canvas');cv.width=cv.height=1080;const x=cv.getContext('2d');
   const r=G.result,lv=G.lv;
   x.fillStyle='#3346B8';x.fillRect(0,0,1080,1080);
   x.globalAlpha=.08;x.fillStyle='#fff';x.font='900 760px "Zen Maru Gothic"';x.textAlign='right';x.fillText('あ',1160,1180);x.globalAlpha=1;
-  x.textAlign='center';x.fillStyle='rgba(255,255,255,.8)';x.font='700 44px "Noto Sans KR"';x.fillText('히라가나 읽기 게임',540,150);
+  x.textAlign='center';x.fillStyle='rgba(255,255,255,.8)';x.font='700 44px "Noto Sans KR"';x.fillText('히라가나 학습',540,150);
   x.fillStyle='#fff';x.font='900 92px "Noto Sans KR"';x.fillText(`Lv.${lv.n} ${r.cleared?'클리어!':'도전 중!'}`,540,280);
   x.font='120px sans-serif';x.fillText(r.stars?'⭐'.repeat(r.stars):'💪',540,440);
   x.fillStyle='#FFE08A';x.font='900 150px "Noto Sans KR"';x.fillText(G.score.toLocaleString(),540,640);
