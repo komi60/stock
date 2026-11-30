@@ -260,7 +260,7 @@ const KANA=[
 ].map(([k,r,ko,kw,e,tip])=>({k,r,ko,kw,e,tip}));
 const BYK=Object.fromEntries(KANA.map(x=>[x.k,x]));
 /* 연상 그림 (글자 없는 같은 스타일 일러스트, img/<romaji>.webp). 글자는 앱이 같은 폰트·윤곽선으로 그림 앞에 얹음. 없으면 이모지 */
-const IMG=new Set('a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha'.split(' '));
+const IMG=new Set(KANA.map(k=>k.r));
 
 const LEVELS=[
  {n:1,len:2,name:'2글자 단어',tiles:6,cols:3,time:15,words:[
