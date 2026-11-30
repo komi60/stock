@@ -35,3 +35,6 @@ nul
 .pytest_cache/
 htmlcov/
 .coverage
+
+# Personal holdings for the widget
+config/holdings.yaml

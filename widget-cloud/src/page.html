@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>내 종목 맵</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#191f28; --sub:#8b95a1; --line:#e5e8eb; --field:#f2f4f6; --accent:#3182f6;
+  --up1:#f4505a; --up2:#d32f3c; --up3:#b4202d; --up4:#8a1421;
+  --dn1:#4c9bff; --dn2:#2f78e6; --dn3:#1d58c0; --dn4:#123e8f;
+  --flat:#a0a9b6; --none:#16181b;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#101216; --fg:#f2f4f6; --line:#2a2e35; --field:#1c1f24; --flat:#5d6573; --none:#0b0c0e; }
+}
+:root[data-theme="dark"]{ --bg:#101216; --fg:#f2f4f6; --line:#2a2e35; --field:#1c1f24; --flat:#5d6573; --none:#0b0c0e; }
+:root[data-bg="transparent"]{ --bg:transparent; }
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+  -webkit-font-smoothing:antialiased}
+body{display:flex;flex-direction:column;overflow:hidden;
+  padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
+button{font:inherit;cursor:pointer}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding:2px 4px 10px}
+.total{font-size:21px;white-space:nowrap;font-weight:700;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+.pl{font-size:13px;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.meta{text-align:right;flex-shrink:1;min-width:0;font-size:11px;color:var(--sub);line-height:1.6}
+.chip{border:0;border-radius:8px;padding:4px 8px;margin:0 0 4px 2px;font-size:12px;font-weight:600;
+  background:rgba(127,127,127,.14);color:var(--fg)}
+.up{color:var(--up2)} .down{color:var(--dn2)}
+#map{position:relative;flex:1;min-height:0}
+/* 미국장 티커 줄 + 뉴스 */
+#ticker{display:flex;gap:12px;overflow-x:auto;white-space:nowrap;font-size:12px;padding:0 4px 8px;scrollbar-width:none}
+#ticker::-webkit-scrollbar{display:none}
+#ticker span b{font-weight:700} #ticker:empty{display:none}
+#news{position:fixed;inset:auto 0 0 0;max-height:70%;overflow:auto;background:var(--bg);z-index:9;display:none;
+  border-top-left-radius:16px;border-top-right-radius:16px;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding:14px 16px 24px}
+#news.open{display:block}
+#news h3{font-size:16px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+#news a{display:block;color:var(--fg);text-decoration:none;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}
+#news a small{display:block;color:var(--sub);font-size:12px;margin-top:3px}
+#news .tabs{display:flex;gap:6px;margin:4px 0 6px} #news .tabs .on{background:var(--fg);color:var(--bg)}
+#news h4{font-size:13px;color:var(--sub);margin:12px 0 2px}
+#news .ev{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+#news .ev b{font-variant-numeric:tabular-nums} #news .ev b.soon{color:#E08A00}
+#news .iss{font-size:13px;padding:8px 0;border-bottom:1px solid var(--line)} #news .iss a{display:inline;border:0;padding:0;font-size:13px}
+.tile{position:absolute;border-radius:6px;overflow:hidden;color:#fff;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:4px;transition:background-color .6s}
+.tile .n{font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tile .p{font-weight:500;font-variant-numeric:tabular-nums;opacity:.95;margin-top:2px}
+.tile .v{font-size:11px;opacity:.75;margin-top:3px;font-variant-numeric:tabular-nums}
+.tile.stale::after{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:#ffd54a}
+.notice{font-size:11px;color:var(--sub);padding:6px 4px 0;text-align:center}
+.compact header,.compact .notice{display:none}
+body.compact{padding:0}
+
+/* 편집 화면 */
+#editor{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:10;
+  padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+#editor.open{display:flex}
+#editor h2{font-size:20px;font-weight:700;margin-bottom:4px}
+#editor .help{font-size:12px;color:var(--sub);line-height:1.5;margin-bottom:12px}
+#rows{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:8px}
+.row{display:grid;grid-template-columns:1.1fr 1.3fr .8fr 1fr 28px;gap:6px;align-items:center}
+.row.head{font-size:11px;color:var(--sub);padding:0 2px}
+.row input{width:100%;min-width:0;border:0;border-radius:8px;background:var(--field);color:var(--fg);
+  padding:10px 8px;font:inherit;font-size:14px}
+.row input:focus{outline:2px solid var(--accent)}
+.row .del{border:0;background:none;color:var(--sub);font-size:18px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)}
+.btn{flex:1;border:0;border-radius:10px;padding:12px;font-weight:600;font-size:14px;
+  background:var(--field);color:var(--fg)}
+.btn.primary{background:var(--accent);color:#fff}
+#toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#191f28;color:#fff;
+  padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:20}
+#toast.show{opacity:.95}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="total" id="total">—</div>
+    <div class="pl" id="pl">&nbsp;</div>
+  </div>
+  <div class="meta">
+    <button class="chip" id="mode" type="button">오늘 등락</button>
+    <button class="chip" id="cashx" type="button" aria-pressed="false">현금 제외</button>
+    <button class="chip" id="newsBtn" type="button">뉴스·일정</button>
+    <button class="chip" id="eye" type="button" aria-label="총액 숨기기/보이기">👁</button>
+    <button class="chip" id="edit" type="button">편집</button><br>
+    <span id="time">&nbsp;</span>
+  </div>
+</header>
+<div id="ticker" aria-label="미국장 선물·프리·애프터"></div>
+<div id="map"></div>
+<div id="news" role="dialog" aria-label="미국장 일정·뉴스"><h3>일정 · 이슈 · 뉴스 <button class="chip" id="newsClose" type="button">닫기</button></h3><div id="newsList"></div></div>
+<div class="notice" id="notice"></div>
+
+<div id="editor" role="dialog" aria-label="보유 종목 편집">
+  <h2>보유 종목</h2>
+  <p class="help">국내는 6자리 코드(예: 005930), 미국은 티커(예: AAPL). 현금·예금·펀드는 코드에 <b>KRW</b>, 수량에 금액.
+    평단은 선택이며 넣으면 수익률을 볼 수 있어요.
+    입력한 내용은 이 휴대폰에만 저장됩니다.</p>
+  <div class="row head"><span>코드</span><span>이름</span><span>수량</span><span>평단</span><span></span></div>
+  <div id="rows"></div>
+  <div class="actions">
+    <button class="btn" id="add" type="button">+ 종목 추가</button>
+    <button class="btn" id="link" type="button">링크 복사</button>
+    <button class="btn primary" id="save" type="button">저장</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("theme")) document.documentElement.dataset.theme = qs.get("theme");
+  if (qs.get("bg")) document.documentElement.dataset.bg = qs.get("bg");
+  if (qs.get("compact") === "1") document.body.classList.add("compact");
+
+  // ─── 저장 (휴대폰 브라우저 + 링크) ─────────────────────────
+  // 위젯 앱은 브라우저와 저장공간이 따로라서, 종목 목록을 링크(#d=...)에 담아 넘길 수 있게 한다.
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+  const enc = obj => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(obj))))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const dec = s => JSON.parse(new TextDecoder().decode(
+    Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))));
+
+  // 우선순위: 링크(#d=) > 이 휴대폰에 저장된 목록 > 개인 주소(/p/...)에 미리 넣어 둔 목록
+  // 개인 주소의 서버 목록이 갱신되면 그대로 따라감 (이 기기에서 직접 고쳐 저장한 적이 있으면 그 목록 유지)
+  let holdings = (window.__PRESET__ && !store.get("edited", false))
+    ? window.__PRESET__ : (store.get("holdings", null) ?? window.__PRESET__ ?? []);
+  const m = location.hash.match(/[#&]d=([\w-]+)/);
+  if (m) {
+    try { holdings = dec(m[1]); store.set("holdings", holdings); } catch (e) { console.warn("링크 데이터 오류", e); }
+  }
+  let mode = store.get("mode", "day");     // day: 오늘 등락률, total: 평단 대비 수익률
+  let hideTotal = store.get("hide_total", false) || qs.get("hide") === "1";  // 총액 숨기기
+  let excludeCash = store.get("exclude_cash", false) || qs.get("nocash") === "1";  // 현금·예금 완전히 제외
+  const cashKind = h => h.k || (/예금|적금|저축/.test(h.n || "") ? "deposit" : /TDF|펀드|투자신탁|채권|채|퀄리티|증권/.test(h.n || "") ? "fund"
+    : /현금|CMA|MMF|예수금|RP/.test(h.n || "") ? "cash" : "etc");
+  let data = null, timer = null;
+
+  const normSymbol = raw => {
+    const s = String(raw || "").trim().toUpperCase();
+    if (/^\d[0-9A-Z]{4}\d$/.test(s) && /\d{2}/.test(s)) return s + ".KR";  // 6자리 숫자 또는 0101N0 같은 신규 코드
+    return s;
+  };
+
+  // ─── 화면 ─────────────────────────────────────────────────
+  const won = v => v == null ? "—" : Math.round(v).toLocaleString("ko-KR") + "원";
+  const signed = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : "") + v.toFixed(d) + "%";
+  // 현금·예금·펀드(시세 없음) 칸에는 등락률 대신 금액: 2.28억 / 6,266만 / 478원
+  const shortWon = v => Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2).replace(/\.00$/, "") + "억"
+    : Math.abs(v) >= 1e4 ? Math.round(v / 1e4).toLocaleString("ko-KR") + "만" : Math.round(v).toLocaleString("ko-KR") + "원";
+  const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
+  function color(pct) {
+    if (pct == null) return "var(--none)";
+    const a = Math.abs(pct);
+    if (a < 0.005) return "var(--flat)";
+    const lv = a < 1 ? 1 : a < 3 ? 2 : a < 5 ? 3 : 4;
+    return `var(--${pct > 0 ? "up" : "dn"}${lv})`;
+  }
+
+  // Squarified treemap (Bruls et al.)
+  function squarify(items, x, y, w, h) {
+    const out = [], total = items.reduce((s, i) => s + i.value, 0);
+    if (!total) return out;
+    let rest = items.map(i => ({ ...i, area: i.value * (w * h) / total }));
+    const worst = (row, len) => {
+      const s = row.reduce((a, r) => a + r.area, 0);
+      let max = 0, min = Infinity;
+      for (const r of row) { max = Math.max(max, r.area); min = Math.min(min, r.area); }
+      return Math.max((len * len * max) / (s * s), (s * s) / (len * len * min));
+    };
+    while (rest.length) {
+      const len = Math.min(w, h);
+      let row = [rest[0]], i = 1;
+      while (i < rest.length && worst([...row, rest[i]], len) <= worst(row, len)) row.push(rest[i++]);
+      rest = rest.slice(i);
+      const s = row.reduce((a, r) => a + r.area, 0);
+      if (w >= h) {
+        const cw = s / h; let cy = y;
+        for (const r of row) { const rh = r.area / cw; out.push({ ...r, x, y: cy, w: cw, h: rh }); cy += rh; }
+        x += cw; w -= cw;
+      } else {
+        const rh = s / w; let cx = x;
+        for (const r of row) { const rw = r.area / rh; out.push({ ...r, x: cx, y, w: rw, h: rh }); cx += rw; }
+        y += rh; h -= rh;
+      }
+    }
+    return out;
+  }
+
+  function rowsFromData() {
+    if (!data) return [];
+    return holdings.map(h => {
+      const q = data.quotes[normSymbol(h.s)];
+      const rate = q ? (data.fx[q.currency] ?? null) : null;
+      const price = q ? q.price : null;
+      const value = price != null && rate != null ? price * h.q * rate : 0;
+      const dayPl = price != null && q.prev_close && rate != null ? (price - q.prev_close) * h.q * rate : 0;
+      return {
+        name: h.n || (q && q.name) || h.s, value, dayPl, stale: !q, cash: normSymbol(h.s) === "KRW",
+        cashLike: normSymbol(h.s) === "KRW" && ["cash", "deposit"].includes(cashKind(h)),
+        change_pct: q ? q.change_pct : null,
+        return_pct: h.a && price != null ? (price - h.a) / h.a * 100 : null,
+      };
+    });
+  }
+
+  function render() {
+    const rows = rowsFromData().filter(r => !(excludeCash && r.cashLike));  // 현금 제외면 총액·지도에서 모두 뺌
+    $("cashx").textContent = excludeCash ? "현금 제외 중" : "현금 제외";
+    $("cashx").setAttribute("aria-pressed", String(excludeCash));
+    $("cashx").style.cssText = excludeCash ? "background:#3182f6;color:#fff" : "";
+    const total = rows.reduce((s, r) => s + r.value, 0);
+    const dayPl = rows.reduce((s, r) => s + r.dayPl, 0);
+    const map = $("map"), W = map.clientWidth, H = map.clientHeight, gap = 4;
+    map.innerHTML = "";
+    $("notice").textContent = !holdings.length ? "‘편집’을 눌러 보유 종목을 넣어 주세요."
+      : rows.some(r => r.stale) ? "일부 종목 시세를 못 가져왔어요 (코드 확인)." : "";
+    const items = rows.filter(r => r.value > 0).sort((a, b) => b.value - a.value);
+    for (const r of squarify(items, 0, 0, W, H)) {
+      const pct = mode === "day" ? r.change_pct : r.return_pct;
+      const w = Math.max(0, r.w - gap), h = Math.max(0, r.h - gap);
+      const el = document.createElement("div");
+      el.className = "tile" + (r.stale ? " stale" : "");
+      Object.assign(el.style, { left: r.x + gap / 2 + "px", top: r.y + gap / 2 + "px",
+        width: w + "px", height: h + "px", background: color(pct) });
+      const fs = Math.max(10, Math.min(26, Math.sqrt(w * h) / 6.5));
+      el.innerHTML = `<div class="n" style="font-size:${fs}px"></div>` +
+        (h > fs * 2.4 ? `<div class="p" style="font-size:${fs * .82}px">${r.cash ? (hideTotal ? "••" : shortWon(r.value)) : signed(pct, Math.abs(pct ?? 0) < .1 ? 2 : 1)}</div>` : "") +
+        (h > fs * 4.2 && w > 70 ? `<div class="v">${(r.value / total * 100).toFixed(1)}%</div>` : "");
+      el.querySelector(".n").textContent = r.name;
+      map.appendChild(el);
+    }
+    // 총액 숨기기: 금액은 가리고 등락률만
+    $("total").textContent = !data ? "—" : hideTotal ? "••••••원" : won(total);
+    $("eye").style.opacity = hideTotal ? "0.45" : "1";
+    const prev = total - dayPl;
+    $("pl").className = "pl " + cls(dayPl);
+    $("pl").textContent = data && holdings.length
+      ? (hideTotal ? `오늘 ${signed(prev ? dayPl / prev * 100 : null, 2)}`
+         : `오늘 ${dayPl > 0 ? "+" : ""}${won(dayPl)} (${signed(prev ? dayPl / prev * 100 : null, 2)})`) : " ";
+    $("mode").textContent = mode === "day" ? "오늘 등락" : "총 수익률";
+    if (data) $("time").textContent = new Date(data.updated_at * 1000)
+      .toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " 기준";
+  }
+
+  async function load() {
+    clearTimeout(timer);
+    const syms = [...new Set(holdings.map(h => normSymbol(h.s)).filter(Boolean))];
+    if (syms.length) {
+      try {
+        const res = await fetch("/api/quotes?s=" + encodeURIComponent(syms.join(",")), { cache: "no-store" });
+        if (!res.ok) throw new Error(res.status);
+        data = await res.json();
+      } catch (e) {
+        $("time").textContent = "연결 끊김 · 재시도 중";
+      }
+    } else {
+      data = { quotes: {}, fx: { KRW: 1 }, updated_at: Date.now() / 1000 };
+    }
+    render();
+    loadMarket(syms);
+    timer = setTimeout(load, 30000);
+  }
+
+  // 미국장: 선물 + 보유·연관 미국 종목의 프리/애프터 등락 (서버 60초 캐시) + 관련 뉴스
+  let market = null;
+  async function loadMarket(syms) {
+    try {
+      const raw = holdings.map(h => String(h.s || "").trim().toUpperCase());
+      const res = await fetch("/api/market?s=" + encodeURIComponent(raw.join(",")), { cache: "no-store" });
+      if (!res.ok) return;
+      market = await res.json();
+      renderMarket();
+    } catch {}
+  }
+  const sessLabel = s => ({ pre: "프리", post: "애프터", regular: "장중", futures: "", closed: "마감" })[s] ?? "";
+  const ago = t => { const m = Math.floor((Date.now() / 1000 - t) / 60);
+    return m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : Math.floor(m / 1440) + "일 전"; };
+  function renderMarket() {
+    if (!market) return;
+    const items = [...market.futures, ...market.stocks];
+    $("ticker").innerHTML = items.map(q => {
+      const c = q.pct > 0 ? "var(--up2)" : q.pct < 0 ? "var(--dn2)" : "var(--sub)";
+      const name = q.session === "futures" ? q.name : q.symbol;
+      const sl = sessLabel(q.session);
+      return `<span>${name}${sl ? " " + sl : ""} <b style="color:${c}">${signed(q.pct, 2)}</b></span>`;
+    }).join("");
+    // 7일 안 일정은 티커 줄 끝에
+    const evs = market.events || [];
+    for (const e of evs) { const d = dday(e.time); if (d >= 0 && d <= 7)
+      $("ticker").insertAdjacentHTML("beforeend", `<span>📅${e.symbol} ${EV_SHORT[e.type] || e.type} <b>${ddayText(d)}</b></span>`); }
+    renderNews();
+    $("newsBtn").style.display = (market.news.length || evs.length) ? "" : "none";
+  }
+  const EV_LABEL = { earnings: "실적 발표", ex_dividend: "배당락", dividend: "배당 지급" };
+  const EV_SHORT = { earnings: "실적", ex_dividend: "배당락", dividend: "배당" };
+  const dday = t => { const k = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    const e = new Date(t * 1000).toISOString().slice(0, 10); return Math.round((Date.parse(e) - Date.parse(k)) / 86400e3); };
+  const ddayText = d => d === 0 ? "D-day" : d > 0 ? "D-" + d : "D+" + (-d);
+  let newsTab = "all";
+  function link(n) {
+    const a = document.createElement("a");
+    a.href = n.link; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.textContent = n.title;
+    return a;
+  }
+  function renderNews() {
+    const box = $("newsList"); box.innerHTML = "";
+    const evs = market.events || [];
+    if (evs.length) {
+      box.insertAdjacentHTML("beforeend", "<h4>주요 일정 · 실적·배당 (미국 현지 날짜)</h4>");
+      for (const e of evs.slice(0, 8)) {
+        const d = dday(e.time), dt = new Date(e.time * 1000);
+        const row = document.createElement("div"); row.className = "ev";
+        row.innerHTML = `<span></span><b class="${d >= 0 && d <= 7 ? "soon" : ""}">${ddayText(d)}</b>`;
+        row.firstChild.textContent = `${e.name} ${EV_LABEL[e.type] || e.type} · ${dt.getUTCMonth() + 1}/${dt.getUTCDate()}`;
+        box.appendChild(row);
+      }
+    }
+    const iss = market.stocks.filter(q => q.issue);
+    if (iss.length) {
+      box.insertAdjacentHTML("beforeend", "<h4>종목별 이슈 · 최신 헤드라인</h4>");
+      for (const q of iss) {
+        const row = document.createElement("div"); row.className = "iss";
+        const b = document.createElement("b"); b.textContent = `${q.name} ${signed(q.pct, 2)} `;
+        b.style.color = q.pct > 0 ? "var(--up2)" : q.pct < 0 ? "var(--dn2)" : "";
+        row.append(b, link(q.issue)); box.appendChild(row);
+      }
+    }
+    const ko = market.news.filter(n => n.lang === "ko"), en = market.news.filter(n => n.lang !== "ko");
+    box.insertAdjacentHTML("beforeend", `<h4>관련 뉴스</h4><div class="tabs">` +
+      [["all", "전체 " + market.news.length], ["ko", "한글 " + ko.length], ["en", "영문 " + en.length]]
+        .map(([k, t]) => `<button type="button" class="chip${k === newsTab ? " on" : ""}" data-t="${k}">${t}</button>`).join("") + "</div>");
+    box.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { newsTab = b.dataset.t; renderNews(); });
+    for (const n of (newsTab === "ko" ? ko : newsTab === "en" ? en : market.news)) {
+      const a = link(n);
+      const sm = document.createElement("small");
+      sm.textContent = `${n.lang === "ko" ? "한글" : "EN"} · ${n.tickers.join(" ")} · ${n.publisher} · ${ago(n.time)}`;
+      a.appendChild(sm); box.appendChild(a);
+    }
+  }
+
+  // ─── 편집 ─────────────────────────────────────────────────
+  function addRow(h = {}) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `<input class="s" placeholder="005930" autocapitalize="characters" autocomplete="off">
+      <input class="n" placeholder="자동">
+      <input class="q" inputmode="decimal" placeholder="0">
+      <input class="a" inputmode="decimal" placeholder="선택">
+      <button class="del" type="button" aria-label="삭제">×</button>`;
+    row.querySelector(".s").value = h.s || "";
+    row.querySelector(".n").value = h.n || "";
+    row.querySelector(".q").value = h.q ?? "";
+    row.querySelector(".a").value = h.a ?? "";
+    row.querySelector(".del").onclick = () => row.remove();
+    $("rows").appendChild(row);
+    return row;
+  }
+  function readRows() {
+    const num = v => { const n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) ? n : null; };
+    return [...$("rows").querySelectorAll(".row")].map(r => ({
+      s: r.querySelector(".s").value.trim().toUpperCase(),
+      n: r.querySelector(".n").value.trim(),
+      q: num(r.querySelector(".q").value),
+      a: num(r.querySelector(".a").value),
+    })).filter(h => h.s && h.q > 0).map(h => {
+      const o = { s: h.s, q: h.q };
+      if (h.n) o.n = h.n;
+      if (h.a) o.a = h.a;
+      return o;
+    });
+  }
+  function openEditor() {
+    $("rows").innerHTML = "";
+    (holdings.length ? holdings : [{}]).forEach(addRow);
+    $("editor").classList.add("open");
+  }
+  function toast(msg) {
+    $("toast").textContent = msg;
+    $("toast").classList.add("show");
+    setTimeout(() => $("toast").classList.remove("show"), 2200);
+  }
+  function widgetLink(list) {
+    const u = new URL(location.href);
+    u.hash = "d=" + enc(list);
+    return u.toString();
+  }
+
+  $("edit").onclick = openEditor;
+  $("eye").onclick = () => { hideTotal = !hideTotal; store.set("hide_total", hideTotal); render(); };
+  $("cashx").onclick = () => { excludeCash = !excludeCash; store.set("exclude_cash", excludeCash); render(); };
+  $("newsBtn").onclick = () => $("news").classList.add("open");
+  $("newsClose").onclick = () => $("news").classList.remove("open");
+  $("add").onclick = () => addRow().querySelector(".s").focus();
+  $("save").onclick = () => {
+    holdings = readRows();
+    store.set("holdings", holdings);
+    store.set("edited", true);
+    history.replaceState(null, "", widgetLink(holdings));
+    $("editor").classList.remove("open");
+    load();
+  };
+  $("link").onclick = async () => {
+    const link = widgetLink(readRows());
+    try { await navigator.clipboard.writeText(link); toast("링크를 복사했어요. 위젯 앱에 붙여 넣으세요."); }
+    catch { prompt("아래 링크를 복사하세요", link); }
+  };
+  const toggle = () => { mode = mode === "day" ? "total" : "day"; store.set("mode", mode); render(); };
+  $("mode").onclick = toggle;
+  $("map").onclick = toggle;
+  addEventListener("resize", render);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+
+  if (!holdings.length && !document.body.classList.contains("compact")) openEditor();
+  load();
+})();
+</script>
+</body>
+</html>

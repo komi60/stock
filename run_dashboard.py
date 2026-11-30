@@ -44,13 +44,15 @@ def main():
         config=settings,
     )
 
-    host = "127.0.0.1"
+    # 휴대폰(같은 Wi-Fi)에서 /widget 을 보려면: python run_dashboard.py --lan
+    host = "0.0.0.0" if "--lan" in sys.argv else "127.0.0.1"
     port = 8080
 
     logger.info("=" * 50)
     logger.info("  KR Stock AutoTrader - 대시보드 서버")
     logger.info(f"  http://{host}:{port}")
     logger.info(f"  API 키 설정: http://{host}:{port}/setup")
+    logger.info(f"  종목 위젯:   http://{host}:{port}/widget")
     logger.info("=" * 50)
 
     uvicorn.run(app, host=host, port=port, log_level="warning")

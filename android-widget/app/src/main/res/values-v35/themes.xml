@@ -1,0 +1,6 @@
+<resources>
+    <!-- 안드로이드 15: 기본 전체화면(edge-to-edge)을 끄고 상태바·내비게이션 바 밖에 그린다 -->
+    <style name="Theme.StockMap" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

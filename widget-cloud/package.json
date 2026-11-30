@@ -1,0 +1,16 @@
+{
+  "name": "my-stock-map",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "start": "node server.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

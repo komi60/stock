@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">내 종목 맵</string>
+    <string name="widget_name">내 종목 맵</string>
+    <string name="widget_desc">보유 종목 트리맵 (크기=평가금액, 색=오늘 등락)</string>
+</resources>
