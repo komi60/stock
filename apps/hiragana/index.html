@@ -86,10 +86,11 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .card.p1 .pic{opacity:1}
 .card.p1 .pic .emo,.card.p1 .pic img{transform:scale(1)}
 .glyph{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--f-kana);font-weight:700;font-size:min(56vw,40vh,270px);line-height:1;transition:color .9s, -webkit-text-stroke .9s, opacity .9s}
-.card.p1 .glyph{color:transparent;-webkit-text-stroke:5px var(--accent);opacity:.9}
-.card.hasimg .pic{background:#FEF9E9}
-.card.hasimg.p1 .glyph{opacity:0}
-.pic img{object-fit:contain!important;padding:4% 4% 22%}
+.card.p1 .glyph{color:rgba(255,255,255,.18);-webkit-text-stroke:8px #1E2A5A;paint-order:stroke fill;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #fff) drop-shadow(0 0 3px #fff)}
+.glyph{padding-bottom:18%}
+.pic{background:#FEF9E9}
+.pic img{object-fit:contain!important;padding:0 0 18%}
+.pic .emo{margin-bottom:18%}
 .ans{position:absolute;left:0;right:0;bottom:0;padding:18px 20px 20px;background:linear-gradient(to top,var(--card) 72%,transparent);transform:translateY(100%);opacity:0;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .4s}
 .card.p2 .ans{transform:none;opacity:1}
 .ans .row1{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
@@ -258,8 +259,8 @@ const KANA=[
  ['ん','n','응','응가','🚽','변기에 앉아 응가하는 아기']
 ].map(([k,r,ko,kw,e,tip])=>({k,r,ko,kw,e,tip}));
 const BYK=Object.fromEntries(KANA.map(x=>[x.k,x]));
-/* 글자 모양 안에 연상 그림을 그린 일러스트 (img/<romaji>.webp). 파일이 없으면 이모지로 표시 */
-const IMG=new Set(KANA.map(k=>k.r));
+/* 연상 그림 (글자 없는 같은 스타일 일러스트, img/<romaji>.webp). 글자는 앱이 같은 폰트·윤곽선으로 그림 앞에 얹음. 없으면 이모지 */
+const IMG=new Set('a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha'.split(' '));
 
 const LEVELS=[
  {n:1,len:2,name:'2글자 단어',tiles:6,cols:3,time:15,words:[
