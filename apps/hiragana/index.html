@@ -144,6 +144,22 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .fbk .wi{display:inline-flex;align-items:center;gap:6px;background:var(--card);border-radius:10px;padding:3px 8px 3px 3px;color:var(--ink);font-weight:700}
 .fbk .wi img{width:38px;height:38px;border-radius:8px;background:#FEF9E9}
 
+.qcard{position:relative;border-radius:24px;background:var(--card);border:1px solid var(--line);padding:18px 16px 22px;text-align:center}
+.qcard .q{font-size:13px;color:var(--muted);font-weight:700}
+.wordbig{display:flex;justify-content:center;gap:4px;font-weight:700;font-size:clamp(56px,17vw,92px);line-height:1.15;margin:10px 0 6px}
+.wordbig .sp{width:.35em}
+.hintrow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:0}
+.ropts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto}
+.ropt{min-height:76px;border-radius:18px;background:var(--card);border:2px solid var(--line);box-shadow:0 4px 0 var(--line);font-weight:900;font-size:clamp(20px,6.5vw,28px);letter-spacing:.02em}
+.ropt:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.ropt.right{border-color:var(--good);background:var(--good-soft);box-shadow:0 4px 0 var(--good);color:var(--good)}
+.ropt.wrong{border-color:var(--bad);background:var(--bad-soft);box-shadow:0 4px 0 var(--bad);color:var(--bad)}
+.ropts.locked .ropt{pointer-events:none}
+.fbk .mean{font-size:12.5px;color:var(--muted);font-weight:600;margin-left:6px}
+.fbk .wi small{color:var(--muted);font-weight:600}
+.wi{display:inline-flex;align-items:center;gap:6px;background:var(--glow);border-radius:10px;padding:3px 8px 3px 3px;color:var(--ink);font-weight:700;font-size:13px}
+.wi img{width:38px;height:38px;border-radius:8px;background:#FEF9E9}
+
 /* ---------- result ---------- */
 .res{text-align:center}
 .res .big-stars{font-size:52px;letter-spacing:6px;line-height:1.1;margin-top:6px}
@@ -263,17 +279,17 @@ const BYK=Object.fromEntries(KANA.map(x=>[x.k,x]));
 const IMG=new Set(KANA.map(k=>k.r));
 
 const LEVELS=[
- {n:1,len:2,name:'2글자 단어',tiles:6,cols:3,time:15,words:[
+ {n:1,len:2,name:'2글자 읽기',tiles:6,cols:3,time:15,words:[
   ['いぬ','개','🐕'],['ねこ','고양이','🐱'],['とり','새','🐦'],['うし','소','🐄'],['さる','원숭이','🐒'],['くま','곰','🐻'],['たこ','문어','🐙'],['かめ','거북','🐢'],
   ['はな','꽃','🌸'],['やま','산','⛰️'],['うみ','바다','🌊'],['そら','하늘','🌤️'],['あめ','비','🌧️'],['ゆき','눈(雪)','❄️'],['ほし','별','⭐'],['つき','달','🌙'],
   ['みみ','귀','👂'],['くち','입','👄'],['かお','얼굴','🙂'],['もも','복숭아','🍑'],['すし','초밥','🍣'],['ふね','배(船)','🚢'],['いえ','집','🏠'],['くも','구름','☁️'],
   ['はし','젓가락','🥢'],['かさ','우산','☂️'],['いす','의자','🪑'],['なつ','여름','☀️'],['ふゆ','겨울','⛄'],['はる','봄','🌷'],['あき','가을','🍂'],['にく','고기','🥩'],
   ['しお','소금','🧂'],['ゆめ','꿈','💭'],['よる','밤','🌃'],['むし','벌레','🐛'],['わに','악어','🐊'],['ほん','책','📖'],['えき','역','🚉'],['あさ','아침','🌅']]},
- {n:2,len:3,name:'3글자 단어',tiles:8,cols:4,time:20,words:[
+ {n:2,len:3,name:'3글자 읽기',tiles:8,cols:4,time:20,words:[
   ['さかな','생선','🐟'],['くるま','자동차','🚗'],['すいか','수박','🍉'],['さくら','벚꽃','🌸'],['きつね','여우','🦊'],['いるか','돌고래','🐬'],['あひる','오리','🦆'],['みかん','귤','🍊'],
   ['とけい','시계','⏰'],['ふとん','이불','🛏️'],['おかし','과자','🍪'],['あたま','머리','🙆'],['こころ','마음','❤️'],['なまえ','이름','📛'],['たいこ','북','🥁'],['きのこ','버섯','🍄'],
   ['ちから','힘','💪'],['くすり','약','💊'],['ひかり','빛','💡'],['はなし','이야기','💬']]},
- {n:3,len:4,name:'4글자 단어',tiles:10,cols:5,time:25,words:[
+ {n:3,len:4,name:'4글자 읽기',tiles:10,cols:5,time:25,words:[
   ['ひこうき','비행기','✈️'],['にわとり','닭','🐓'],['かまきり','사마귀(곤충)','🦗'],['ひまわり','해바라기','🌻'],['くつした','양말','🧦'],['しまうま','얼룩말','🦓'],['ふうせん','풍선','🎈'],['おまつり','축제','🏮'],
   ['ちかてつ','지하철','🚇'],['かみなり','천둥','⚡'],['あいさつ','인사','👋'],['たいよう','태양','☀️'],['せんたく','빨래','🧺'],['たいふう','태풍','🌀']]}
 ];
@@ -313,8 +329,8 @@ function renderHome(){
   const seen=Object.keys(S.seen).length;
   $('vHome').innerHTML=`
   <div class="hero"><span class="stars-total">⭐ ${totalStars()} / 9</span>
-    <small>그림으로 외우는</small><h1>히라가나 단어 게임</h1>
-    <p>그림 카드로 46자를 익히고, 2글자부터 4글자 단어까지 맞혀 보세요.</p></div>
+    <small>그림으로 외우는</small><h1>히라가나 읽기 게임</h1>
+    <p>그림 카드로 46자를 익히고, 2글자부터 4글자 단어까지 읽어 보세요.</p></div>
   <div class="sec">1단계 · 기본학습</div>
   <button class="stage" data-act="learn">
     <span class="badge learn">あ</span>
@@ -322,7 +338,7 @@ function renderHome(){
       <span class="meter"><i style="width:${S.learnDone?100:seen/46*100}%"></i></span></span>
     <span class="go">${I.chev}</span></button>
   ${!gameOpen()?`<div class="skip-note"><span>이미 히라가나를 안다면?</span><button data-act="skip">건너뛰고 게임하기</button></div>`:''}
-  <div class="sec">2단계 · 단어 카드 게임</div>
+  <div class="sec">2단계 · 단어 읽기 게임</div>
   ${LEVELS.map(l=>{const open=levelOpen(l.n),b=S.best[l.n]||{};return `
   <button class="stage ${open?'':'locked'}" data-act="level" data-n="${l.n}">
     <span class="badge" style="font-family:var(--f-body);flex-direction:column;line-height:1"><span style="font-size:24px">${l.len}</span><span style="font-size:11px;font-weight:700">글자</span></span>
@@ -379,85 +395,72 @@ function startLevel(n){
   G={lv,words:shuffle(lv.words).slice(0,ROUND),i:0,hearts:3,score:0,combo:0,res:[],got:[]};
   show('vGame');nextWord();
 }
-function buildTiles(word,count){
-  const letters=[...word];const pool=new Set();
-  letters.forEach(c=>(LOOKALIKE[c]||'').split('').forEach(x=>{if(!letters.includes(x))pool.add(x)}));
-  const extra=shuffle([...pool]).slice(0,count-letters.length);
-  const rest=shuffle(KANA.map(k=>k.k).filter(k=>!letters.includes(k)&&!extra.includes(k)));
-  while(extra.length<count-letters.length)extra.push(rest.pop());
-  return shuffle([...letters,...extra]).map((c,i)=>({c,id:i,used:false}));
+/* 한글 읽기 (ん은 앞 글자의 받침 ㄴ: ほん → 혼) */
+function readKo(w){const out=[];for(const ch of w.replace(/\s/g,'')){
+  if(ch==='ん'&&out.length){const p=out[out.length-1],c=p.charCodeAt(0)-0xAC00;if(c>=0&&c<11172&&c%28===0){out[out.length-1]=String.fromCharCode(p.charCodeAt(0)+4);continue}}
+  const k=BYK[ch];out.push(k?k.ko:ch)}return out.join('')}
+/* 보기 4개: 정답 + 헷갈리는 글자로 바꾼 읽기 */
+function makeOptions(w){
+  const ans=readKo(w),set=new Set([ans]),L0=[...w];
+  const swaps=[];L0.forEach((ch,i)=>(LOOKALIKE[ch]||'').split('').forEach(x=>{const v=L0.slice();v[i]=x;swaps.push(readKo(v.join('')))}));
+  shuffle(swaps).forEach(x=>{if(set.size<4)set.add(x)});
+  let g=0;while(set.size<4&&g++<80){const v=L0.slice();const i=Math.random()*v.length|0;v[i]=KANA[Math.random()*43|0].k;set.add(readKo(v.join('')))}
+  return shuffle([...set]);
 }
+function letterChip(ch){const k=BYK[ch];return `<span class="wi">${IMG.has(k.r)?`<img src="img/${k.r}.webp" alt="">`:k.e}<span>${k.k} = ${k.ko} <small>${k.kw}</small></span></span>`}
 function nextWord(){
   if(G.i>=ROUND||G.hearts<=0){endLevel();return}
   const [w,m,e]=G.words[G.i];
-  G.cur={w,m,e,tiles:buildTiles(w,G.lv.tiles),fill:[],hint:0,locked:false,t0:performance.now()};
-  renderGame();setTimeout(()=>speak(w),300);
+  G.cur={w,m,e,ans:readKo(w),opts:makeOptions(w),hints:[],locked:false,t0:performance.now()};
+  renderGame();
   cancelAnimationFrame(G.raf);const T=G.lv.time*1000;
   const loop=now=>{if(!G||!G.cur||G.cur.locked)return;const f=1-(now-G.cur.t0)/T;const b=document.querySelector('.wtimer i');if(b)b.style.width=Math.max(0,f*100)+'%';
-    if(f<=0){judge(true);return}G.raf=requestAnimationFrame(loop)};G.raf=requestAnimationFrame(loop);
+    if(f<=0){judge(null);return}G.raf=requestAnimationFrame(loop)};G.raf=requestAnimationFrame(loop);
 }
-function renderGame(fb=''){
-  const c=G.cur,lv=G.lv;
-  $('vGame').innerHTML=`
-  <div class="hud">
-    <button class="icon" data-act="quit" aria-label="그만하기">${I.close}</button>
+function hud(){return `<button class="icon" data-act="quit" aria-label="그만하기">${I.close}</button>
     <div class="dots">${Array.from({length:ROUND},(_,i)=>`<i class="${G.res[i]===1?'ok':G.res[i]===0?'no':i===G.i?'cur':''}"></i>`).join('')}</div>
     <div class="hearts">${[0,1,2].map(i=>`<span class="${i<G.hearts?'':'off'}">❤️</span>`).join('')}</div>
-    <div class="scorebox">${G.score.toLocaleString()}</div>
-  </div>
-  <div class="prompt">
+    <div class="scorebox">${G.score.toLocaleString()}</div>`}
+function renderGame(){
+  const c=G.cur,lv=G.lv;
+  $('vGame').innerHTML=`
+  <div class="hud" id="hud">${hud()}</div>
+  <div class="qcard">
     ${G.combo>=2?`<span class="combo pop">${G.combo} 콤보!</span>`:''}
-    <span class="emo">${c.e}</span>
-    <span><span class="q">Lv.${lv.n} · 이 단어를 히라가나로!</span><div class="m">${c.m}</div></span>
-    <button class="say" data-act="sayw" aria-label="발음 듣기">${I.say}</button>
+    <div class="q">Lv.${lv.n} · 이 단어를 읽어 보세요</div>
+    <div class="wordbig kana pop">${[...c.w].map(ch=>ch===' '?'<span class="sp"></span>':`<span>${ch}</span>`).join('')}</div>
+    <div class="hintrow" id="hintrow">${c.hints.map(letterChip).join('')}</div>
     <div class="wtimer"><i></i></div>
   </div>
-  <div class="slots" id="slots">${[...c.w].map((_,i)=>{const f=c.fill[i];return `<button class="slot ${f?'f':''} ${f&&f.hint?'hintc':''}" data-act="unslot" data-i="${i}">${f?f.c:''}</button>`}).join('')}</div>
-  <div id="fb">${fb}</div>
-  <div class="tiles" style="grid-template-columns:repeat(${lv.cols},1fr)">${c.tiles.map(t=>`<button class="tile ${t.used?'used':''}" data-act="tile" data-id="${t.id}">${t.c}</button>`).join('')}</div>
-  <div class="gtools">
-    <button class="btn line" data-act="hint">💡 힌트 <span style="font-size:13px;color:var(--muted)">-50점</span></button>
-    <button class="btn line" data-act="clear">지우기</button>
-  </div>`;
+  <div id="fb"></div>
+  <div class="ropts" id="ropts">${c.opts.map(o=>`<button class="ropt" data-act="opt" data-v="${o}">${o}</button>`).join('')}</div>
+  <button class="btn line block" data-act="hint">💡 그림 힌트 <span style="font-size:13px;color:var(--muted)">-50점</span></button>`;
 }
-function tapTile(id){
-  const c=G.cur;if(c.locked)return;const t=c.tiles.find(x=>x.id==id);if(!t||t.used)return;
-  const slot=c.fill.findIndex(x=>!x);const idx=slot<0?c.fill.length:slot;if(idx>=c.w.length)return;
-  t.used=true;c.fill[idx]={c:t.c,id:t.id};sfx('tap');speak(t.c);
-  if(c.fill.filter(Boolean).length===c.w.length){c.locked=true;renderGame();setTimeout(()=>judge(false),250)}else renderGame();
-}
-function unslot(i){const c=G.cur;if(c.locked)return;const f=c.fill[i];if(!f||f.hint)return;c.tiles.find(x=>x.id===f.id).used=false;c.fill[i]=null;renderGame()}
-function clearSlots(){const c=G.cur;if(c.locked)return;c.fill.forEach((f,i)=>{if(f&&!f.hint){c.tiles.find(x=>x.id===f.id).used=false;c.fill[i]=null}});renderGame()}
 function hint(){
   const c=G.cur;if(c.locked)return;
-  const i=[...c.w].findIndex((ch,j)=>!c.fill[j]||c.fill[j].c!==ch);if(i<0)return;
-  if(c.fill[i]){c.tiles.find(x=>x.id===c.fill[i].id).used=false}
-  const t=c.tiles.find(x=>x.c===c.w[i]&&!x.used);if(!t)return;
-  t.used=true;c.fill[i]={c:t.c,id:t.id,hint:1};c.hint++;G.score=Math.max(0,G.score-50);
-  const k=BYK[c.w[i]];toast(`${k.k} = ${k.ko} · ${k.e} ${k.kw}`);
-  if(c.fill.filter(Boolean).length===c.w.length){c.locked=true;renderGame();setTimeout(()=>judge(false),250)}else renderGame();
+  const next=[...new Set([...c.w.replace(/\s/g,'')])].find(ch=>!c.hints.includes(ch));
+  if(!next){toast('모든 글자 힌트를 이미 봤어요');return}
+  c.hints.push(next);G.score=Math.max(0,G.score-50);
+  $('hintrow').innerHTML=c.hints.map(letterChip).join('');$('hud').innerHTML=hud();
 }
-function judge(timeout){
-  const c=G.cur;c.locked=true;cancelAnimationFrame(G.raf);
-  const typed=c.fill.map(f=>f?f.c:'').join('');const ok=!timeout&&typed===c.w;
-  const slots=$('slots');
+function judge(choice){
+  const c=G.cur;if(c.locked)return;c.locked=true;cancelAnimationFrame(G.raf);
+  const ok=choice===c.ans;
+  document.querySelectorAll('.ropt').forEach(b=>{if(b.dataset.v===c.ans)b.classList.add('right');else if(b.dataset.v===choice)b.classList.add('wrong')});
+  $('ropts').classList.add('locked');speak(c.w);
   if(ok){
     G.combo++;const left=Math.max(0,G.lv.time-(performance.now()-c.t0)/1000);
     const pts=Math.round((100*G.lv.len+left*10)*Math.min(3,1+.5*(G.combo-1)));
-    G.score+=pts;G.res[G.i]=1;G.got.push(c.w);sfx('ok');speak(c.w);
-    slots.classList.add('ok');$('fb').innerHTML=`<div class="fbk ok pop">정답! +${pts}점 ${G.combo>=2?`· ${G.combo} 콤보`:''}</div>`;
-    setTimeout(()=>{G.i++;nextWord()},1100);
+    G.score+=pts;G.res[G.i]=1;G.got.push(c.w);sfx('ok');
+    $('fb').innerHTML=`<div class="fbk ok pop">정답! <span class="kana">${c.w}</span> = ${c.ans} · +${pts}점 <span class="mean">뜻: ${c.e} ${c.m}</span></div>`;
+    setTimeout(()=>{G.i++;nextWord()},1500);
   }else{
     G.combo=0;G.hearts--;G.res[G.i]=0;sfx('no');
-    slots.classList.add('no','shake');
-    const wrong=[...c.w].map((ch,i)=>typed[i]!==ch?ch:null).filter(Boolean);
-    const why=[...new Set(wrong)].map(ch=>{const k=BYK[ch];return `<span class="wi">${IMG.has(k.r)?`<img src="img/${k.r}.webp" alt="">`:k.e}<span>${k.k} = ${k.kw}</span></span>`}).join('');
-    $('fb').innerHTML=`<div class="fbk no pop"><span class="ans-k">${c.w}</span><span><b>${timeout?'시간 초과!':'아쉬워요'}</b> ${c.m}<span class="why">${why}</span></span></div>`;
-    speak(c.w);setTimeout(()=>{G.i++;nextWord()},2300);
+    $('fb').innerHTML=`<div class="fbk no pop"><span><b>${choice===null?'시간 초과!':'아쉬워요'}</b> <span class="kana">${c.w}</span> = <b>${c.ans}</b> <span class="mean">뜻: ${c.e} ${c.m}</span>
+      <span class="why">${[...new Set([...c.w.replace(/\s/g,'')])].map(letterChip).join('')}</span></span></div>`;
+    setTimeout(()=>{G.i++;nextWord()},3200);
   }
-  $('vGame').querySelector('.dots').innerHTML=Array.from({length:ROUND},(_,i)=>`<i class="${G.res[i]===1?'ok':G.res[i]===0?'no':i===G.i?'cur':''}"></i>`).join('');
-  $('vGame').querySelector('.scorebox').textContent=G.score.toLocaleString();
-  $('vGame').querySelector('.hearts').innerHTML=[0,1,2].map(i=>`<span class="${i<G.hearts?'':'off'}">❤️</span>`).join('');
+  $('hud').innerHTML=hud();
 }
 function endLevel(){
   cancelAnimationFrame(G.raf);
@@ -469,14 +472,14 @@ function endLevel(){
 
 /* =============== 결과 · 자랑하기 =============== */
 function bragText(){const r=G.result,lv=G.lv;
-  return `🎌 히라가나 단어 게임\nLv.${lv.n} ${lv.name} ${r.cleared?'클리어!':'도전 중!'} ${'⭐'.repeat(r.stars)}\n점수 ${G.score.toLocaleString()}점${G.got.length?` · 맞힌 단어 ${G.got.join(' ')}`:''}\n그림으로 외우니까 진짜 쉬워요. 너도 도전해 봐! 👉 ${SHARE_URL}`}
+  return `🎌 히라가나 읽기 게임\nLv.${lv.n} ${lv.name} ${r.cleared?'클리어!':'도전 중!'} ${'⭐'.repeat(r.stars)}\n점수 ${G.score.toLocaleString()}점${G.got.length?` · 읽은 단어 ${G.got.join(' ')}`:''}\n그림으로 외우니까 진짜 쉬워요. 너도 도전해 봐! 👉 ${SHARE_URL}`}
 async function drawBrag(){
   try{await document.fonts.ready}catch(e){}
   const cv=document.createElement('canvas');cv.width=cv.height=1080;const x=cv.getContext('2d');
   const r=G.result,lv=G.lv;
   x.fillStyle='#3346B8';x.fillRect(0,0,1080,1080);
   x.globalAlpha=.08;x.fillStyle='#fff';x.font='900 760px "Zen Maru Gothic"';x.textAlign='right';x.fillText('あ',1160,1180);x.globalAlpha=1;
-  x.textAlign='center';x.fillStyle='rgba(255,255,255,.8)';x.font='700 44px "Noto Sans KR"';x.fillText('히라가나 단어 게임',540,150);
+  x.textAlign='center';x.fillStyle='rgba(255,255,255,.8)';x.font='700 44px "Noto Sans KR"';x.fillText('히라가나 읽기 게임',540,150);
   x.fillStyle='#fff';x.font='900 92px "Noto Sans KR"';x.fillText(`Lv.${lv.n} ${r.cleared?'클리어!':'도전 중!'}`,540,280);
   x.font='120px sans-serif';x.fillText(r.stars?'⭐'.repeat(r.stars):'💪',540,440);
   x.fillStyle='#FFE08A';x.font='900 150px "Noto Sans KR"';x.fillText(G.score.toLocaleString(),540,640);
@@ -527,13 +530,10 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
   if(a==='home'){L.on=false;closeModal();if(G)cancelAnimationFrame(G.raf);renderHome()}
   else if(a==='learn')startLearn();
-  else if(a==='skip'){S.skipped=true;save();L.on=false;toast('게임이 열렸어요! 모르는 글자는 💡힌트로 그림을 볼 수 있어요');renderHome()}
+  else if(a==='skip'){S.skipped=true;save();L.on=false;toast('게임이 열렸어요! 모르는 글자는 💡그림 힌트로 떠올려 보세요');renderHome()}
   else if(a==='level')startLevel(+b.dataset.n);
   else if(a==='quit'){cancelAnimationFrame(G.raf);G.cur.locked=true;renderHome()}
-  else if(a==='sayw')speak(G.cur.w);
-  else if(a==='tile')tapTile(b.dataset.id);
-  else if(a==='unslot')unslot(+b.dataset.i);
-  else if(a==='clear')clearSlots();
+    else if(a==='opt')judge(b.dataset.v);
   else if(a==='hint')hint();
   else if(a==='brag')brag();
 });
